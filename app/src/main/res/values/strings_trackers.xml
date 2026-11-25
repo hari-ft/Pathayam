@@ -1,0 +1,102 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="trackers_title">Trackers</string>
+    <string name="trackers_tab_refills">Refills</string>
+    <string name="trackers_tab_appliances">Appliances</string>
+    <string name="trackers_tab_loans">Lent &amp; borrowed</string>
+    <string name="trackers_add_refill">Add refill</string>
+    <string name="trackers_add_appliance">Add appliance</string>
+    <string name="trackers_add_loan">Add entry</string>
+
+    <string name="trackers_status_ok">On track</string>
+    <string name="trackers_status_soon">Soon</string>
+    <string name="trackers_status_due">Due today</string>
+    <string name="trackers_status_overdue">Overdue</string>
+    <string name="trackers_status_returned">Returned</string>
+    <string name="trackers_status_open">Open</string>
+
+    <string name="trackers_in_days">in %1$d days</string>
+    <string name="trackers_in_one_day">tomorrow</string>
+    <string name="trackers_today">today</string>
+    <string name="trackers_days_ago">%1$d days ago</string>
+    <string name="trackers_one_day_ago">yesterday</string>
+    <string name="trackers_days_late">%1$d days late</string>
+
+    <string name="refills_empty_title">No refills yet</string>
+    <string name="refills_empty_body">Track gas cylinders, water cans and anything you refill on a cycle.</string>
+    <string name="refill_next">Next refill %1$s</string>
+    <string name="refill_last">Last refilled %1$s</string>
+    <string name="refill_every">Every %1$d days</string>
+    <string name="refill_done_today">Refilled today</string>
+    <string name="refill_dialog_new">New refill</string>
+    <string name="refill_dialog_edit">Edit refill</string>
+    <string name="refill_name">Name</string>
+    <string name="refill_name_hint">Gas cylinder, water can</string>
+    <string name="refill_last_date">Last refilled</string>
+    <string name="refill_gap">Days between refills</string>
+    <string name="refill_gap_invalid">Enter 1 to 3650 days</string>
+    <string name="refill_delete_title">Delete refill?</string>
+    <string name="refill_delete_body">%1$s and its reminders will be removed for everyone in the household.</string>
+    <string name="refill_marked">%1$s marked as refilled today</string>
+
+    <string name="appliances_empty_title">No appliances yet</string>
+    <string name="appliances_empty_body">Add appliances to keep warranty end and next service dates in one place.</string>
+    <string name="appliance_bought">Bought %1$s</string>
+    <string name="appliance_warranty_until">Warranty until %1$s</string>
+    <string name="appliance_warranty_ended">Warranty ended %1$s</string>
+    <string name="appliance_no_warranty">No warranty date</string>
+    <string name="appliance_service_on">Next service %1$s</string>
+    <string name="appliance_no_service">No service date</string>
+    <string name="appliance_warranty_chip">Warranty</string>
+    <string name="appliance_service_chip">Service</string>
+    <string name="appliance_expired">Expired</string>
+    <string name="appliance_dialog_new">New appliance</string>
+    <string name="appliance_dialog_edit">Edit appliance</string>
+    <string name="appliance_name">Name</string>
+    <string name="appliance_name_hint">Fridge, washing machine</string>
+    <string name="appliance_purchase_date">Purchase date</string>
+    <string name="appliance_warranty_end">Warranty ends</string>
+    <string name="appliance_next_service">Next service</string>
+    <string name="appliance_delete_title">Delete appliance?</string>
+    <string name="appliance_delete_body">%1$s will be removed for everyone in the household.</string>
+
+    <string name="loans_empty_title">Nothing lent or borrowed</string>
+    <string name="loans_empty_body">Note things you lend or borrow so nothing is forgotten.</string>
+    <string name="loans_open">Open</string>
+    <string name="loans_returned">Returned</string>
+    <string name="loan_lent_to">Lent to %1$s</string>
+    <string name="loan_borrowed_from">Borrowed from %1$s</string>
+    <string name="loan_since">Since %1$s, %2$s</string>
+    <string name="loan_mark_returned">Mark returned</string>
+    <string name="loan_mark_open">Not returned</string>
+    <string name="loan_dialog_new">New entry</string>
+    <string name="loan_dialog_edit">Edit entry</string>
+    <string name="loan_what">What</string>
+    <string name="loan_what_hint">Book, ladder, 500 rupees</string>
+    <string name="loan_with_whom">With whom</string>
+    <string name="loan_lent">I lent</string>
+    <string name="loan_borrowed">I borrowed</string>
+    <string name="loan_date">Date</string>
+    <string name="loan_delete_title">Delete entry?</string>
+    <string name="loan_delete_body">%1$s will be removed for everyone in the household.</string>
+
+    <string name="trackers_notes">Notes</string>
+    <string name="trackers_pick_date">Pick a date</string>
+    <string name="trackers_no_date">Not set</string>
+    <string name="trackers_clear_date">Clear date</string>
+
+    <string name="notif_refill_due_title">%1$s refill due</string>
+    <string name="notif_refill_due_body">Due %1$s</string>
+    <string name="notif_refill_overdue_title">%1$s refill is overdue</string>
+    <string name="notif_refill_overdue_body">It was due %1$s</string>
+    <string name="notif_warranty_title">%1$s warranty ending</string>
+    <string name="notif_warranty_body">Warranty ends %1$s</string>
+    <string name="notif_service_title">%1$s service due</string>
+    <string name="notif_service_body">Service due %1$s</string>
+    <string name="notif_loan_title">%1$s not returned yet</string>
+    <string name="notif_loan_body">Open since %1$s</string>
+    <string name="notif_household_suffix">%1$s · %2$s</string>
+    <string name="notif_budget_80_title">80%% of the monthly budget used</string>
+    <string name="notif_budget_100_title">Monthly budget used up</string>
+    <string name="notif_budget_body">Spent %1$s of %2$s this month</string>
+</resources>
