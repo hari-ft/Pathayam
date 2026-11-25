@@ -1,0 +1,147 @@
+package com.ftapps.pathayam.ui.label
+
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.InputChip
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import com.ftapps.pathayam.R
+import com.ftapps.pathayam.domain.units.Measure
+import com.ftapps.pathayam.domain.units.Units
+import com.ftapps.pathayam.ui.common.Captures
+import com.ftapps.pathayam.util.Formats
+import com.ftapps.pathayam.util.Ocr
+import java.io.File
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+data class LabelResult(val name: String?, val packSize: Measure?, val price: Double?)
+
+private enum class LabelTarget(val label: Int) { NAME(R.string.label_name), SIZE(R.string.label_size), PRICE(R.string.label_price) }
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun ScanLabelDialog(onDismiss: () -> Unit, onResult: (LabelResult) -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val frontWords = remember { mutableStateListOf<String>() }
+    val tagWords = remember { mutableStateListOf<String>() }
+    var busy by remember { mutableStateOf(false) }
+    var target by remember { mutableStateOf(LabelTarget.NAME) }
+    val nameWords = remember { mutableStateListOf<String>() }
+    var sizeText by remember { mutableStateOf<String?>(null) }
+    var priceText by remember { mutableStateOf<String?>(null) }
+    var pending by remember { mutableStateOf<Pair<File, Boolean>?>(null) }
+
+    val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { saved ->
+        val (file, isFront) = pending ?: return@rememberLauncherForActivityResult
+        pending = null
+        scope.launch {
+            if (saved) {
+                busy = true
+                val words = Ocr.words(context, Captures.uriFor(context, file))
+                if (isFront) { frontWords.clear(); frontWords.addAll(words) } else { tagWords.clear(); tagWords.addAll(words) }
+                busy = false
+            }
+            withContext(Dispatchers.IO) { file.delete() }
+        }
+    }
+
+    fun capture(front: Boolean) {
+        val file = Captures.newFile(context)
+        pending = file to front
+        camera.launch(Captures.uriFor(context, file))
+    }
+
+    fun tap(word: String) {
+        when (target) {
+            LabelTarget.NAME -> if (word in nameWords) nameWords.remove(word) else nameWords.add(word)
+            LabelTarget.SIZE -> sizeText = if (sizeText == null) word else "$sizeText $word"
+            LabelTarget.PRICE -> priceText = word
+        }
+    }
+
+    val measure = sizeText?.let { Units.parseMeasure(it) }
+    val price = priceText?.let { raw -> raw.filter { it.isDigit() || it == '.' || it == ',' }.replace(",", "").toDoubleOrNull() }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.label_scan)) },
+        text = {
+            Column(Modifier.heightIn(max = 520.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(stringResource(R.string.label_body), style = MaterialTheme.typography.bodySmall)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = { capture(true) }, enabled = !busy) {
+                        Icon(painterResource(R.drawable.ic_camera), contentDescription = null)
+                        Text(" " + stringResource(R.string.label_front))
+                    }
+                    OutlinedButton(onClick = { capture(false) }, enabled = !busy) {
+                        Icon(painterResource(R.drawable.ic_camera), contentDescription = null)
+                        Text(" " + stringResource(R.string.label_tag))
+                    }
+                }
+                if (busy) CircularProgressIndicator()
+                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                    LabelTarget.entries.forEachIndexed { index, option ->
+                        SegmentedButton(
+                            selected = target == option,
+                            onClick = { target = option },
+                            shape = SegmentedButtonDefaults.itemShape(index, LabelTarget.entries.size),
+                        ) { Text(stringResource(option.label)) }
+                    }
+                }
+                Text(stringResource(R.string.label_tap_words), style = MaterialTheme.typography.labelMedium)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    (frontWords + tagWords).distinct().forEach { word ->
+                        FilterChip(selected = word in nameWords || word == priceText || sizeText?.split(" ")?.contains(word) == true, onClick = { tap(word) }, label = { Text(word) })
+                    }
+                }
+                Text(stringResource(R.string.label_name) + ": " + nameWords.joinToString(" ").ifBlank { "—" }, fontWeight = FontWeight.SemiBold)
+                Row {
+                    Text(stringResource(R.string.label_size) + ": " + (measure?.let { "${Formats.plain(it.quantity)} ${it.unit?.key.orEmpty()}" } ?: sizeText ?: "—"), fontWeight = FontWeight.SemiBold)
+                    if (sizeText != null) InputChip(selected = false, onClick = { sizeText = null }, label = { Text(stringResource(R.string.action_clear)) })
+                }
+                Text(stringResource(R.string.label_price) + ": " + (price?.let(Formats::money) ?: "—"), fontWeight = FontWeight.SemiBold)
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = { onResult(LabelResult(nameWords.joinToString(" ").ifBlank { null }, measure, price)) },
+                enabled = nameWords.isNotEmpty() || measure != null || price != null,
+            ) { Text(stringResource(R.string.label_use)) }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } },
+    )
+}

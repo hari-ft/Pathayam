@@ -13,12 +13,17 @@ class PathayamApp : Application() {
     lateinit var logSettings: LogSettingsRepository
         private set
 
+    lateinit var container: AppContainer
+        private set
+
     override fun onCreate() {
         super.onCreate()
         AppCheckSetup.install()
         logSettings = LogSettingsRepository(this)
         AppLog.init(this, logSettings.settings, appScope)
-        AppLog.i(TAG, "App started, version ${packageManager.getPackageInfo(packageName, 0).versionName}")
+        container = AppContainer(this)
+        AppLog.i(TAG, "App started, version ${BuildInfo.versionName(this)}")
+        AppStartup.run(this)
     }
 
     private companion object {

@@ -1,0 +1,12 @@
+{
+  "name": "pathayam-rules-tests",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "firebase emulators:exec --only firestore --project demo-pathayam --config ../firebase.json \"node --test --test-concurrency=1 tests/\""
+  },
+  "devDependencies": {
+    "@firebase/rules-unit-testing": "^6.0.0",
+    "firebase": "^13.4.0"
+  }
+}

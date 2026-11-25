@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="home_greeting">Hello %1$s</string>
+    <string name="home_month_spent">Spent this month</string>
+    <string name="home_budget_left">%1$s left in the budget</string>
+    <string name="home_budget_over">%1$s over the budget</string>
+    <string name="home_set_budget">Set a monthly budget</string>
+    <string name="home_scan_bill">Scan bill</string>
+    <string name="home_to_buy">To buy</string>
+    <string name="home_out_of_stock">Out of stock</string>
+    <string name="home_urgent">Urgent</string>
+    <string name="home_open_list">Open buy list</string>
+    <string name="home_due">Due soon</string>
+    <string name="home_open_trackers">Open trackers</string>
+    <string name="reminder_refill_due">%1$s refill due %2$s</string>
+    <string name="reminder_refill_overdue">%1$s refill is overdue</string>
+    <string name="reminder_warranty">%1$s warranty ends %2$s</string>
+    <string name="reminder_service">%1$s service due %2$s</string>
+    <string name="reminder_loan">%1$s is still not returned</string>
+</resources>

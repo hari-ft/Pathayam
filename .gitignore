@@ -16,6 +16,7 @@ captures/
 keystore.properties
 *-keystore.properties
 google-services.json
+node_modules/
 firebase-debug.log
 firestore-debug.log
 ui-debug.log

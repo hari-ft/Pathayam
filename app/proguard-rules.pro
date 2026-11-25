@@ -1,0 +1,2 @@
+-dontwarn com.google.crypto.tink.subtle.**
+-dontwarn org.bouncycastle.**

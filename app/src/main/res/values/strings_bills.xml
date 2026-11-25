@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="label_scan">Scan label</string>
+    <string name="label_body">Photograph the product front and the price tag. Then tap the words for the name, pack size and price.</string>
+    <string name="label_front">Front</string>
+    <string name="label_tag">Price tag</string>
+    <string name="label_name">Name</string>
+    <string name="label_size">Pack size</string>
+    <string name="label_price">Price</string>
+    <string name="label_tap_words">Choose what to fill, then tap words</string>
+    <string name="label_use">Use</string>
+    <string name="bills_title">Bills and purchases</string>
+    <string name="bills_scan">Scan bill</string>
+    <string name="bills_manual">Without a bill</string>
+    <string name="bills_empty">No purchases yet</string>
+    <string name="bills_empty_body">Scan a bill after shopping, or record a purchase without one.</string>
+    <string name="bills_source_bill">Bill</string>
+    <string name="bills_source_manual">No bill</string>
+    <plurals name="bills_lines">
+        <item quantity="one">%d item</item>
+        <item quantity="other">%d items</item>
+    </plurals>
+</resources>

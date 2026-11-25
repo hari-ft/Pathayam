@@ -1,0 +1,75 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="setup_title">Set up your home</string>
+    <string name="setup_body">Create a household for your family, or join one with the invite code a family member shares.</string>
+    <string name="household_create">Create a household</string>
+    <string name="household_create_title">New household</string>
+    <string name="household_name">Household name</string>
+    <string name="household_name_hint">e.g. Thekkedath home</string>
+    <string name="household_join">Join with a code</string>
+    <string name="household_join_title">Join a household</string>
+    <string name="household_code">Invite code</string>
+    <string name="household_code_hint">8 letters and numbers</string>
+    <string name="household_scan_qr">Scan QR code</string>
+    <string name="household_join_action">Join</string>
+    <string name="household_title">Household</string>
+    <string name="household_invite">Invite family</string>
+    <string name="household_invite_body">Share this code or let them scan the QR code. Anyone with the code can join.</string>
+    <string name="household_share_code">Share code</string>
+    <string name="household_share_text">Join our home on Pathayam. Invite code: %1$s</string>
+    <string name="household_regenerate">New code</string>
+    <string name="household_regenerate_title">Make a new code?</string>
+    <string name="household_regenerate_body">The old code stops working. People already in the household stay.</string>
+    <string name="household_members">Members</string>
+    <string name="household_owner">Owner</string>
+    <string name="household_joined">Joined %1$s</string>
+    <string name="household_remove_member">Remove from household</string>
+    <string name="household_remove_title">Remove %1$s?</string>
+    <string name="household_remove_body">They lose access straight away. Items they added stay.</string>
+    <string name="household_make_owner">Make owner</string>
+    <string name="household_make_owner_title">Make %1$s the owner?</string>
+    <string name="household_make_owner_body">Only the owner can remove members, change the code, set the budget, take backups and delete the household. You become a regular member.</string>
+    <string name="household_leave">Leave household</string>
+    <string name="household_leave_title">Leave this household?</string>
+    <string name="household_leave_body">You lose access to its items and lists.</string>
+    <string name="household_leave_owner_body">Ownership passes to the member who joined earliest. You lose access to its items and lists.</string>
+    <string name="household_leave_last_title">Delete this household?</string>
+    <string name="household_leave_last_body">You are the last member. Leaving deletes the household and all its items, lists, bills, prices and trackers for good. Take a backup first if you may need it.</string>
+    <string name="household_delete">Delete household</string>
+    <string name="household_delete_title">Delete household for everyone?</string>
+    <string name="household_delete_body">Every member loses access and all data is deleted for good. This cannot be undone.</string>
+    <string name="household_settings">Household settings</string>
+    <string name="household_rename">Rename household</string>
+    <string name="household_budget">Monthly budget</string>
+    <string name="household_budget_none">Not set</string>
+    <string name="household_bin_days">Keep deleted items for</string>
+    <string name="household_owner_only">Only the owner can change this.</string>
+    <string name="household_switch">Switch household</string>
+    <string name="household_add_another">Create or join another</string>
+    <string name="household_error_code">That code was not found. Check it and try again.</string>
+    <string name="household_error_bad_code">An invite code has 8 letters and numbers.</string>
+    <string name="household_error_already">You are already in that household.</string>
+    <string name="household_error_scan">Could not scan a code.</string>
+    <string name="backup_title">Backup and restore</string>
+    <string name="backup_subtitle">OneDrive or a zip file you keep</string>
+    <string name="category_other">Other</string>
+    <string-array name="starter_categories">
+        <item>vegetables|Vegetables|Leafy|Roots|Everyday</item>
+        <item>fruits|Fruits</item>
+        <item>dairy|Dairy and eggs|Milk|Curd and paneer|Eggs</item>
+        <item>grains|Rice, flour and pulses|Rice|Atta and flour|Dals and pulses</item>
+        <item>spices|Spices and masalas|Whole spices|Powders</item>
+        <item>oils|Oils and ghee</item>
+        <item>snacks|Snacks and sweets</item>
+        <item>beverages|Tea, coffee and drinks</item>
+        <item>bakery|Bread and bakery</item>
+        <item>meat|Meat and fish</item>
+        <item>frozen|Frozen and ready to cook</item>
+        <item>cleaning|Cleaning|Laundry|Dishwash|Floor and bathroom</item>
+        <item>personal|Personal care</item>
+        <item>household|Household supplies</item>
+        <item>medicines|Medicines and first aid</item>
+        <item>baby|Baby care</item>
+        <item>other|Other</item>
+    </string-array>
+</resources>
