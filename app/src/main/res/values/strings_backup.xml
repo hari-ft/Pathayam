@@ -1,0 +1,78 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="backup_hero_title">Keep your home safe</string>
+    <string name="backup_hero_body">Products, lists, bills, prices and trackers in one zip you can restore any time.</string>
+    <string name="backup_owner_only_title">Only the owner can do this</string>
+    <string name="backup_owner_only_body">Backups and restores are limited to the household owner. Ask the owner if you need a copy of the data or want to bring an older copy back.</string>
+
+    <string name="backup_onedrive_title">OneDrive</string>
+    <string name="backup_onedrive_body">Uses only the app\'s own folder</string>
+    <string name="backup_status_connected">Connected</string>
+    <string name="backup_status_not_connected">Not connected</string>
+    <string name="backup_connect_note">Connect a Microsoft account once. Pathayam can see only its own app folder, nothing else in your OneDrive.</string>
+    <string name="backup_connect">Connect OneDrive</string>
+    <string name="backup_connected_message">OneDrive connected</string>
+    <string name="backup_disconnected_message">OneDrive disconnected</string>
+    <string name="backup_connect_cancelled">Sign-in was cancelled</string>
+    <string name="backup_reconnect_title">OneDrive needs you to sign in again</string>
+    <string name="backup_reconnect_body">Your Microsoft session has expired, so backups are paused. Sign in again to resume them.</string>
+    <string name="backup_reconnect">Reconnect</string>
+    <string name="backup_disconnect">Disconnect</string>
+    <string name="backup_disconnect_confirm_title">Disconnect OneDrive?</string>
+    <string name="backup_disconnect_confirm_body">Daily backups will stop. Backups already in OneDrive stay there.</string>
+    <string name="backup_last">Last backup: %1$s</string>
+    <string name="backup_last_never">No backup from this phone yet</string>
+    <string name="backup_now">Back up now</string>
+    <string name="backup_done_message">Backup uploaded to OneDrive</string>
+    <string name="backup_daily">Daily backup</string>
+    <string name="backup_daily_note">Runs once a day when the phone is online. The last ten backups are kept and older ones are deleted.</string>
+    <string name="backup_list_title">Backups in OneDrive</string>
+    <string name="backup_list_empty">No backups yet. Tap Back up now to make the first one.</string>
+    <string name="backup_refresh">Refresh</string>
+    <string name="backup_restore">Restore</string>
+
+    <string name="backup_local_title">Backup file</string>
+    <string name="backup_local_body">Save or share a zip and keep it wherever you like</string>
+    <string name="backup_save_file">Save file</string>
+    <string name="backup_share_file">Share</string>
+    <string name="backup_share_chooser">Share backup</string>
+    <string name="backup_restore_file">Restore from a file</string>
+    <string name="backup_saved_message">Backup file saved</string>
+    <string name="backup_preparing">Preparing the backup…</string>
+    <string name="backup_opening">Reading the backup…</string>
+    <string name="backup_privacy_note">Backups include member names but never mobile numbers or email addresses.</string>
+
+    <string name="backup_confirm_title">Restore this backup?</string>
+    <string name="backup_info_household">Household</string>
+    <string name="backup_info_date">Taken</string>
+    <string name="backup_info_items">Products</string>
+    <string name="backup_info_source">From</string>
+    <string name="backup_source_onedrive">OneDrive</string>
+    <string name="backup_source_file">File</string>
+    <plurals name="backup_item_count">
+        <item quantity="one">%1$d product</item>
+        <item quantity="other">%1$d products</item>
+    </plurals>
+    <string name="backup_confirm_body">All current products, lists, bills, prices and trackers in this household will be replaced. The member list stays as it is. A safety backup of the current data is taken first.</string>
+    <string name="backup_confirm_action">Replace data</string>
+    <string name="backup_restoring_title">Restoring</string>
+    <string name="backup_restoring_body">Taking a safety backup, then replacing the data. Keep the app open and stay online.</string>
+    <string name="backup_restore_done_title">Restore complete</string>
+    <string name="backup_restore_done_body">The household now matches the backup. Everyone sees the change on their phones.</string>
+    <string name="backup_restore_failed_title">Restore did not finish</string>
+    <string name="backup_restore_failed_note">A safety backup of the data before the restore is kept on this phone and, when connected, in OneDrive. Try the restore again once you are online.</string>
+
+    <string name="backup_error_not_backup">This file is not a Pathayam backup.</string>
+    <string name="backup_error_newer">This backup was made by a newer version of Pathayam. Update the app and try again.</string>
+    <string name="backup_error_corrupt">This backup file is damaged and cannot be read.</string>
+    <string name="backup_error_reconnect">OneDrive needs you to sign in again.</string>
+    <string name="backup_error_onedrive">Could not reach OneDrive. Check the connection and try again.</string>
+    <string name="backup_error_offline">You seem to be offline. Connect to the internet and try again.</string>
+    <string name="backup_error_permission">Only the household owner can do this.</string>
+    <string name="backup_error_file">Could not read or write the file.</string>
+    <string name="backup_error_no_app">No app available to share the file.</string>
+    <string name="backup_error_generic">Something went wrong. Please try again.</string>
+
+    <string name="backup_notify_reconnect_title">Backups paused</string>
+    <string name="backup_notify_reconnect_body">Sign in to OneDrive again to resume daily backups.</string>
+</resources>
