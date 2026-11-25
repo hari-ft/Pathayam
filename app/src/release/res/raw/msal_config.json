@@ -1,0 +1,22 @@
+{
+  "client_id": "c914586c-7fce-43c6-892b-19d11ba8bd25",
+  "authorization_user_agent": "DEFAULT",
+  "redirect_uri": "msauth://com.ftapps.pathayam/HtO4DHZMXsj1HsZw80Ol1pkm%2BAc%3D",
+  "account_mode": "SINGLE",
+  "broker_redirect_uri_registered": false,
+  "authorities": [
+    {
+      "type": "AAD",
+      "audience": {
+        "type": "PersonalMicrosoftAccount",
+        "tenant_id": "consumers"
+      },
+      "default": true
+    }
+  ],
+  "logging": {
+    "pii_enabled": false,
+    "log_level": "WARNING",
+    "logcat_enabled": false
+  }
+}
