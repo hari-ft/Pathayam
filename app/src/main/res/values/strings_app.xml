@@ -52,6 +52,8 @@
         <item quantity="one">%d to buy</item>
         <item quantity="other">%d to buy</item>
     </plurals>
+    <string name="app_log_empty">The log is empty.</string>
+    <string name="items_bulk">Add many</string>
     <string name="settings_security">Security</string>
     <string name="settings_fingerprint">Fingerprint lock</string>
     <string name="settings_fingerprint_note">Ask for your fingerprint or screen lock when Pathayam opens. This setting is for this phone only.</string>

@@ -1,0 +1,151 @@
+package com.ftapps.pathayam.ui.bills
+
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.navigation.NavHostController
+import com.ftapps.pathayam.R
+import com.ftapps.pathayam.data.DraftBuilder
+import com.ftapps.pathayam.data.PurchaseService
+import com.ftapps.pathayam.data.SessionState
+import com.ftapps.pathayam.domain.bill.BillParser
+import com.ftapps.pathayam.domain.bill.BillRows
+import com.ftapps.pathayam.log.AppLog
+import com.ftapps.pathayam.ui.auth.ErrorCard
+import com.ftapps.pathayam.ui.common.Captures
+import com.ftapps.pathayam.ui.common.ScreenScaffold
+import com.ftapps.pathayam.ui.common.appContainer
+import com.ftapps.pathayam.ui.main.Routes
+import com.ftapps.pathayam.util.Ocr
+import java.io.File
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+private data class Page(val uri: Uri, val file: File?)
+
+@Composable
+fun ScanBillScreen(nav: NavHostController, session: SessionState.Ready) {
+    val container = appContainer()
+    val context = LocalContext.current
+    val items by container.store.items.collectAsStateWithLifecycle()
+    val shops by container.store.shops.collectAsStateWithLifecycle()
+    val scope = rememberCoroutineScope()
+    val pages = remember { mutableStateListOf<Page>() }
+    var pending by remember { mutableStateOf<File?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    var failed by remember { mutableStateOf(false) }
+
+    fun discard() {
+        pages.mapNotNull { it.file }.forEach { it.delete() }
+        pages.clear()
+    }
+    DisposableEffect(Unit) { onDispose { discard() } }
+
+    val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { saved ->
+        val file = pending
+        pending = null
+        if (file != null) {
+            if (saved) pages.add(Page(Captures.uriFor(context, file), file)) else file.delete()
+        }
+    }
+    val gallery = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(8)) { uris ->
+        uris.forEach { pages.add(Page(it, null)) }
+    }
+
+    fun read() {
+        busy = true
+        failed = false
+        scope.launch {
+            try {
+                val lines = pages.mapIndexed { index, page -> Ocr.lines(context, page.uri, index) }.flatten()
+                withContext(Dispatchers.IO) { discard() }
+                val rows = BillRows.build(lines)
+                val parsed = withContext(Dispatchers.Default) { BillParser.parse(rows, DraftBuilder.knownShopNames(shops)) }
+                if (parsed.lines.isEmpty()) {
+                    failed = true
+                } else {
+                    val shop = DraftBuilder.matchShop(parsed.shopName, shops)
+                    val learned = PurchaseService(session.hid, session.actor).learnedMatches(shop?.id)
+                    container.billDraft.value = DraftBuilder.fromParsed(parsed, shop, learned, items)
+                    AppLog.i("Scan", "Bill read: ${parsed.lines.size} lines")
+                    nav.navigate(Routes.REVIEW) { popUpTo(Routes.SCAN) { inclusive = true } }
+                }
+            } catch (error: Exception) {
+                AppLog.e("Scan", "Bill reading failed", error)
+                failed = true
+            } finally {
+                busy = false
+            }
+        }
+    }
+
+    ScreenScaffold(title = stringResource(R.string.scan_title), onBack = { nav.popBackStack() }) { padding ->
+        Column(
+            Modifier.padding(padding).fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(18.dp),
+        ) {
+            Icon(painterResource(R.drawable.tour_bill), contentDescription = null, modifier = Modifier.size(180.dp), tint = androidx.compose.ui.graphics.Color.Unspecified)
+            Text(stringResource(R.string.scan_body), textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Button(onClick = {
+                    val file = Captures.newFile(context)
+                    pending = file
+                    camera.launch(Captures.uriFor(context, file))
+                }, enabled = !busy) {
+                    Icon(painterResource(R.drawable.ic_camera), contentDescription = null)
+                    Text(" " + stringResource(R.string.scan_add_photo))
+                }
+                FilledTonalButton(onClick = { gallery.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }, enabled = !busy) {
+                    Text(stringResource(R.string.scan_add_gallery))
+                }
+            }
+            if (pages.isNotEmpty()) {
+                Text(stringResource(R.string.scan_pages, pages.size), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Button(onClick = ::read, enabled = !busy, modifier = Modifier.fillMaxWidth().height(52.dp)) { Text(stringResource(R.string.scan_read)) }
+                TextButton(onClick = ::discard, enabled = !busy) { Text(stringResource(R.string.scan_clear)) }
+            }
+            if (busy) {
+                CircularProgressIndicator()
+                Text(stringResource(R.string.scan_reading))
+            }
+            if (failed) ErrorCard(stringResource(R.string.scan_nothing))
+        }
+    }
+}

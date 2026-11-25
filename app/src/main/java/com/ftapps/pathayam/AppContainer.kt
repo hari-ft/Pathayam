@@ -2,6 +2,7 @@ package com.ftapps.pathayam
 
 import com.ftapps.pathayam.data.AccountService
 import com.ftapps.pathayam.data.AppPrefs
+import com.ftapps.pathayam.data.BillDraft
 import com.ftapps.pathayam.data.HouseholdRepository
 import com.ftapps.pathayam.data.HouseholdStore
 import com.ftapps.pathayam.data.ProfileRepository
@@ -19,4 +20,5 @@ class AppContainer(val app: PathayamApp) {
     val account = AccountService(auth, profiles, households, prefs)
     val pendingShareText = MutableStateFlow<String?>(null)
     val pendingRoute = MutableStateFlow<String?>(null)
+    val billDraft = MutableStateFlow<BillDraft?>(null)
 }

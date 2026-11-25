@@ -1,0 +1,345 @@
+package com.ftapps.pathayam.ui.bills
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.DateRange
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberDatePickerState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.navigation.NavHostController
+import com.ftapps.pathayam.R
+import com.ftapps.pathayam.data.BillDraft
+import com.ftapps.pathayam.data.DraftBuilder
+import com.ftapps.pathayam.data.DraftLine
+import com.ftapps.pathayam.data.LineProblem
+import com.ftapps.pathayam.data.PurchaseService
+import com.ftapps.pathayam.data.SessionState
+import com.ftapps.pathayam.data.model.Category
+import com.ftapps.pathayam.data.model.Item
+import com.ftapps.pathayam.data.model.Purchase
+import com.ftapps.pathayam.domain.bill.MatchSource
+import com.ftapps.pathayam.ui.buy.ItemPickerDialog
+import com.ftapps.pathayam.ui.common.ScreenScaffold
+import com.ftapps.pathayam.ui.common.appContainer
+import com.ftapps.pathayam.ui.items.DropdownField
+import com.ftapps.pathayam.ui.items.UnitDropdown
+import com.ftapps.pathayam.ui.main.Routes
+import com.ftapps.pathayam.util.Formats
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneOffset
+import kotlinx.coroutines.launch
+
+@Composable
+fun ManualPurchaseScreen(nav: NavHostController, session: SessionState.Ready) {
+    val container = appContainer()
+    val items by container.store.items.collectAsStateWithLifecycle()
+    LaunchedEffect(Unit) {
+        container.billDraft.value = DraftBuilder.manual(items.filter { it.onBuyList && it.inCart })
+    }
+    ReviewScreen(nav, session)
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ReviewScreen(nav: NavHostController, session: SessionState.Ready) {
+    val container = appContainer()
+    val draftState by container.billDraft.collectAsStateWithLifecycle()
+    val items by container.store.items.collectAsStateWithLifecycle()
+    val allItems by container.store.allItems.collectAsStateWithLifecycle()
+    val shops by container.store.shops.collectAsStateWithLifecycle()
+    val categories by container.store.categories.collectAsStateWithLifecycle()
+    val service = remember(session.hid, session.actor) { PurchaseService(session.hid, session.actor) }
+    val scope = rememberCoroutineScope()
+    val draft = draftState ?: return
+    val byId = remember(items) { items.associateBy { it.id } }
+    var pickingFor by remember { mutableStateOf<Long?>(null) }
+    var pickingDate by remember { mutableStateOf(false) }
+    var duplicateWarning by remember { mutableStateOf(false) }
+    var totalText by remember(draft.total) { mutableStateOf(draft.total?.let(Formats::plain).orEmpty()) }
+
+    fun update(transform: (BillDraft) -> BillDraft) {
+        container.billDraft.value = container.billDraft.value?.let(transform)
+    }
+    fun updateLine(key: Long, transform: (DraftLine) -> DraftLine) = update { d -> d.copy(lines = d.lines.map { if (it.key == key) transform(it) else it }) }
+
+    val problems = draft.lines.mapNotNull { line -> service.problem(line, byId)?.let { line.key to it } }.toMap()
+    val shopMissing = draft.shopId == null && draft.shopName.isBlank()
+
+    fun doSave() {
+        val id = service.save(draft, allItems, shops)
+        container.billDraft.value = null
+        nav.navigate(Routes.summary(id)) { popUpTo(Routes.REVIEW) { inclusive = true } }
+    }
+
+    ScreenScaffold(
+        title = stringResource(if (draft.source == Purchase.SOURCE_BILL) R.string.review_title else R.string.review_manual_title),
+        onBack = { container.billDraft.value = null; nav.popBackStack() },
+        bottomBar = {
+            Surface(tonalElevation = 6.dp) {
+                Column(Modifier.fillMaxWidth().padding(16.dp)) {
+                    Text(stringResource(R.string.review_lines_total, Formats.money(draft.linesTotal)), style = MaterialTheme.typography.bodyMedium)
+                    Button(
+                        onClick = {
+                            scope.launch {
+                                if (service.duplicateExists(draft)) duplicateWarning = true else doSave()
+                            }
+                        },
+                        enabled = problems.isEmpty() && !shopMissing && draft.lines.any { !it.skip },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(if (problems.isNotEmpty()) stringResource(R.string.review_fix_first, problems.size) else stringResource(R.string.review_save))
+                    }
+                }
+            }
+        },
+    ) { padding ->
+        LazyColumn(Modifier.padding(padding).fillMaxSize().imePadding(), contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            item { Text(stringResource(R.string.review_body), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            item {
+                Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer), shape = RoundedCornerShape(20.dp)) {
+                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        DropdownField(
+                            label = stringResource(R.string.review_shop),
+                            selected = shops.firstOrNull { it.id == draft.shopId },
+                            options = shops,
+                            display = { it.name },
+                            onSelect = { shop -> update { it.copy(shopId = shop?.id, shopName = shop?.name ?: it.shopName) } },
+                            allowNone = true,
+                        )
+                        if (draft.shopId == null) {
+                            OutlinedTextField(
+                                value = draft.shopName,
+                                onValueChange = { value -> update { it.copy(shopName = value.take(60)) } },
+                                label = { Text(stringResource(R.string.review_shop_new, "")) },
+                                isError = shopMissing,
+                                supportingText = if (shopMissing) { { Text(stringResource(R.string.review_shop_required)) } } else null,
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
+                        draft.printedShopName?.let { Text(stringResource(R.string.review_shop_printed, it), style = MaterialTheme.typography.bodySmall) }
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                            OutlinedButton(onClick = { pickingDate = true }) {
+                                Icon(Icons.Default.DateRange, contentDescription = stringResource(R.string.review_date))
+                                Text(" " + Formats.date(draft.date))
+                            }
+                            OutlinedTextField(
+                                value = totalText,
+                                onValueChange = { value ->
+                                    totalText = value.take(12)
+                                    update { it.copy(total = value.replace(',', '.').toDoubleOrNull()) }
+                                },
+                                label = { Text(stringResource(R.string.review_total)) },
+                                singleLine = true,
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                    }
+                }
+            }
+            items(draft.lines, key = { it.key }) { line ->
+                ReviewLine(
+                    line = line,
+                    item = line.itemId?.let(byId::get),
+                    problem = problems[line.key],
+                    categories = categories,
+                    onChange = { transform -> updateLine(line.key, transform) },
+                    onPick = { pickingFor = line.key },
+                )
+            }
+            item {
+                OutlinedButton(onClick = {
+                    update { d ->
+                        val key = (d.lines.maxOfOrNull { it.key } ?: 0L) + 1
+                        d.copy(lines = d.lines + DraftLine(key, "", null, null, 0.0, MatchSource.NONE, 1.0, "pcs", 0.0, null, null))
+                    }
+                }) {
+                    Icon(Icons.Default.Add, contentDescription = null)
+                    Text(" " + stringResource(R.string.review_add_line))
+                }
+            }
+        }
+    }
+
+    pickingFor?.let { key ->
+        ItemPickerDialog(items = items, onDismiss = { pickingFor = null }) { picked ->
+            pickingFor = null
+            updateLine(key) { it.copy(itemId = picked.id, newName = null, unit = if (it.unit.isBlank()) picked.unit else it.unit, text = it.text.ifBlank { picked.name }) }
+        }
+    }
+    if (pickingDate) {
+        val state = rememberDatePickerState(initialSelectedDateMillis = draft.date.atStartOfDay().toInstant(ZoneOffset.UTC).toEpochMilli())
+        DatePickerDialog(
+            onDismissRequest = { pickingDate = false },
+            confirmButton = {
+                TextButton(onClick = {
+                    state.selectedDateMillis?.let { millis -> update { it.copy(date = Instant.ofEpochMilli(millis).atZone(ZoneOffset.UTC).toLocalDate()) } }
+                    pickingDate = false
+                }) { Text(stringResource(R.string.action_ok)) }
+            },
+            dismissButton = { TextButton(onClick = { pickingDate = false }) { Text(stringResource(R.string.action_cancel)) } },
+        ) { DatePicker(state = state) }
+    }
+    if (duplicateWarning) {
+        AlertDialog(
+            onDismissRequest = { duplicateWarning = false },
+            title = { Text(stringResource(R.string.review_duplicate_title)) },
+            text = { Text(stringResource(R.string.review_duplicate_body)) },
+            confirmButton = { TextButton(onClick = { duplicateWarning = false; doSave() }) { Text(stringResource(R.string.review_save_anyway)) } },
+            dismissButton = { TextButton(onClick = { duplicateWarning = false }) { Text(stringResource(R.string.action_cancel)) } },
+        )
+    }
+}
+
+@Composable
+private fun ReviewLine(
+    line: DraftLine,
+    item: Item?,
+    problem: LineProblem?,
+    categories: List<Category>,
+    onChange: ((DraftLine) -> DraftLine) -> Unit,
+    onPick: () -> Unit,
+) {
+    var qtyText by remember(line.key) { mutableStateOf(Formats.plain(line.quantity)) }
+    var amountText by remember(line.key) { mutableStateOf(Formats.plain(line.price)) }
+    var mrpText by remember(line.key) { mutableStateOf(line.mrp?.let(Formats::plain).orEmpty()) }
+    Card(
+        shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = when {
+                line.skip -> MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.5f)
+                problem != null -> MaterialTheme.colorScheme.errorContainer
+                else -> MaterialTheme.colorScheme.surfaceContainerLow
+            },
+        ),
+    ) {
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (line.text.isNotBlank()) Text(line.text, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            if (line.skip) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(stringResource(R.string.review_skipped), modifier = Modifier.weight(1f))
+                    TextButton(onClick = { onChange { it.copy(skip = false) } }) { Text(stringResource(R.string.review_unskip)) }
+                }
+                return@Column
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    when {
+                        item != null -> {
+                            Text(item.name, fontWeight = FontWeight.SemiBold)
+                            val source = when (line.source) {
+                                MatchSource.LEARNED -> stringResource(R.string.review_source_learned)
+                                MatchSource.BUY_LIST -> stringResource(R.string.review_source_list)
+                                MatchSource.ALL_ITEMS -> stringResource(R.string.review_source_all)
+                                MatchSource.NONE -> ""
+                            }
+                            if (line.itemId == line.suggestedItemId && source.isNotEmpty()) {
+                                Text("${stringResource(R.string.review_confidence, (line.confidence * 100).toInt())} · $source", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                            }
+                        }
+                        line.newName != null -> OutlinedTextField(
+                            value = line.newName,
+                            onValueChange = { value -> onChange { it.copy(newName = value.take(80)) } },
+                            label = { Text(stringResource(R.string.review_new_name)) },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        else -> Text(stringResource(R.string.review_no_match), color = MaterialTheme.colorScheme.error)
+                    }
+                }
+            }
+            if (line.newName != null && item == null) {
+                DropdownField(
+                    label = stringResource(R.string.item_category),
+                    selected = categories.firstOrNull { it.id == line.newCategoryId },
+                    options = categories,
+                    display = { it.name },
+                    onSelect = { selected -> onChange { it.copy(newCategoryId = selected?.id ?: Category.OTHER_ID) } },
+                )
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = qtyText,
+                    onValueChange = { value -> qtyText = value.take(8); value.replace(',', '.').toDoubleOrNull()?.let { q -> onChange { it.copy(quantity = q) } } },
+                    label = { Text(stringResource(R.string.review_quantity)) },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    modifier = Modifier.weight(1f),
+                )
+                UnitDropdown(stringResource(R.string.review_unit), line.unit, { unit -> onChange { it.copy(unit = unit ?: it.unit) } }, Modifier.weight(1.1f))
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = amountText,
+                    onValueChange = { value -> amountText = value.take(10); value.replace(',', '.').toDoubleOrNull()?.let { a -> onChange { it.copy(price = a) } } },
+                    label = { Text(stringResource(R.string.review_amount)) },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    modifier = Modifier.weight(1f),
+                )
+                OutlinedTextField(
+                    value = mrpText,
+                    onValueChange = { value -> mrpText = value.take(10); onChange { it.copy(mrp = value.replace(',', '.').toDoubleOrNull()) } },
+                    label = { Text(stringResource(R.string.review_mrp)) },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    modifier = Modifier.weight(1f),
+                )
+            }
+            when (problem) {
+                LineProblem.NO_ITEM -> Text(stringResource(R.string.review_problem_no_item), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                LineProblem.UNIT_MISMATCH -> Text(stringResource(R.string.review_problem_unit, line.unit, item?.unit.orEmpty()), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                LineProblem.BAD_QUANTITY -> Text(stringResource(R.string.review_problem_quantity), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                null -> Unit
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                AssistChip(onClick = onPick, label = { Text(stringResource(R.string.review_change_match)) })
+                AssistChip(onClick = { onChange { it.copy(itemId = null, newName = it.newName ?: DraftBuilder.cleanName(it.text)) } }, label = { Text(stringResource(R.string.review_make_new)) })
+                AssistChip(onClick = { onChange { it.copy(skip = true) } }, label = { Text(stringResource(R.string.review_skip)) })
+            }
+        }
+    }
+}

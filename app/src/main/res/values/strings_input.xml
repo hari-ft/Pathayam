@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="bulk_title">Add many items</string>
+    <string name="bulk_body">One item per line. Paste a list from WhatsApp, type, or use your voice. You can fix the text before adding.</string>
+    <string name="bulk_text_hint">e.g.\nRice 5 kg\n2 packets milk\nTomato 1 kg</string>
+    <string name="bulk_voice">Speak</string>
+    <string name="bulk_voice_prompt">Say the items, e.g. two kg onion, one packet salt</string>
+    <string name="bulk_voice_unavailable">Voice input is not available on this phone.</string>
+    <string name="bulk_preview">Preview</string>
+    <string name="bulk_to_list">Put them on the buy list</string>
+    <string name="bulk_existing">Existing item</string>
+    <string name="bulk_new">New item</string>
+    <string name="bulk_unit_mismatch">Unit differs from %1$s. 1 %1$s will be used.</string>
+    <string name="bulk_add">Add %1$d items</string>
+    <string name="bulk_done">%1$d items added</string>
+    <string name="bulk_nothing">Nothing to add yet</string>
+    <string name="csv_title">Import and export CSV</string>
+    <string name="csv_export">Export items</string>
+    <string name="csv_export_body">Save all items as a CSV file you can open in a spreadsheet.</string>
+    <string name="csv_exported">Exported %1$d items</string>
+    <string name="csv_import">Import items</string>
+    <string name="csv_import_body">Columns: %1$s. Only name is required. Existing names are updated, new names are added.</string>
+    <string name="csv_preview_title">%1$d rows ready</string>
+    <string name="csv_preview_new">New</string>
+    <string name="csv_preview_update">Update</string>
+    <string name="csv_errors">%1$d rows have problems and will be skipped</string>
+    <string name="csv_row_error">Row %1$d: %2$s</string>
+    <string name="csv_do_import">Import %1$d rows</string>
+    <string name="csv_imported">Imported %1$d rows</string>
+    <string name="csv_read_failed">Could not read that file.</string>
+    <string name="csv_error_missing_header">The first row must be the column names</string>
+    <string name="csv_error_missing_name">Name is missing</string>
+    <string name="csv_error_bad_number">A number is not valid</string>
+    <string name="csv_error_unknown_unit">Unknown unit</string>
+    <string name="csv_error_bad_boolean">Use yes or no</string>
+</resources>

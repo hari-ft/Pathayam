@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="money_title">Money and prices</string>
+    <string name="money_previous_month">Previous month</string>
+    <string name="money_next_month">Next month</string>
+    <string name="money_spent">Spent</string>
+    <string name="money_purchases">%1$d purchases</string>
+    <string name="money_budget">Budget %1$s</string>
+    <string name="money_budget_warn">You have used %1$d%% of the budget</string>
+    <string name="money_budget_over">Over budget by %1$s</string>
+    <string name="money_by_category">By category</string>
+    <string name="money_planned_vs">Planned and not planned</string>
+    <string name="money_planned">Planned</string>
+    <string name="money_not_planned">Not planned</string>
+    <string name="money_unallocated">Not split by item</string>
+    <string name="money_saved_mrp">Saved against MRP</string>
+    <string name="money_rises">Biggest price rises this month</string>
+    <string name="money_paid_more">Paid more than last time</string>
+    <string name="money_rise_line">%1$s → %2$s per %3$s</string>
+    <string name="money_none">Nothing yet for this month</string>
+    <string name="money_uncategorised">Other</string>
+    <string name="prices_title">Prices of %1$s</string>
+    <string name="prices_history">Price history</string>
+    <string name="prices_compare">Compare shops</string>
+    <string name="prices_cheapest">Cheapest</string>
+    <string name="prices_empty">No prices recorded yet. Prices are saved when you scan a bill or record a purchase.</string>
+    <string name="prices_per">%1$s per %2$s</string>
+    <string name="prices_paid">Paid %1$s for %2$s</string>
+    <string name="prices_unknown_shop">Unknown shop</string>
+    <string name="pack_title">Cheaper pack calculator</string>
+    <string name="pack_body">Enter two or more packs to find the cheapest per kg, litre or piece.</string>
+    <string name="pack_option">Pack %1$d</string>
+    <string name="pack_label">Label</string>
+    <string name="pack_price">Price</string>
+    <string name="pack_quantity">Quantity</string>
+    <string name="pack_add">Add another pack</string>
+    <string name="pack_cheapest">Cheapest</string>
+    <string name="pack_more">%1$s more</string>
+    <string name="pack_not_comparable">Cannot compare with the others</string>
+    <string name="pack_scan">Scan label</string>
+</resources>

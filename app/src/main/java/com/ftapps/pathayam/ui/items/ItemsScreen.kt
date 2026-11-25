@@ -133,6 +133,7 @@ fun ItemsScreen(nav: NavHostController, session: SessionState.Ready) {
         topBar = {
             HouseholdTopBar(session, stringResource(R.string.items_title), onAddHousehold = { nav.navigate(Routes.HOUSEHOLD_ADD) }) {
                 IconButton(onClick = { nav.navigate(Routes.SEARCH) }) { Icon(Icons.Default.Search, contentDescription = stringResource(R.string.action_search)) }
+                IconButton(onClick = { nav.navigate(Routes.BULK) }) { Icon(painterResource(R.drawable.ic_mic), contentDescription = stringResource(R.string.items_bulk)) }
                 IconButton(onClick = { sortMenu = true }) { Icon(painterResource(R.drawable.ic_sort), contentDescription = stringResource(R.string.sort_title)) }
                 DropdownMenu(expanded = sortMenu, onDismissRequest = { sortMenu = false }) {
                     ItemSort.entries.forEach { option ->

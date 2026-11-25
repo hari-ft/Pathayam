@@ -24,6 +24,7 @@ object Routes {
     const val CSV = "csv"
     const val SEARCH = "search"
     const val SCAN = "scan"
+    const val REVIEW = "review"
     const val MANUAL_PURCHASE = "purchase_new"
     const val PURCHASE = "purchase/{id}"
     const val SUMMARY = "summary/{id}"
