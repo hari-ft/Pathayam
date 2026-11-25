@@ -6,6 +6,7 @@ import androidx.navigation.NavType
 import androidx.navigation.compose.composable
 import androidx.navigation.navArgument
 import com.ftapps.pathayam.data.SessionState
+import com.ftapps.pathayam.ui.backup.BackupScreen
 import com.ftapps.pathayam.ui.bills.ManualPurchaseScreen
 import com.ftapps.pathayam.ui.bills.PurchaseDetailScreen
 import com.ftapps.pathayam.ui.bills.ReviewScreen
@@ -33,4 +34,5 @@ fun NavGraphBuilder.featureRoutes(nav: NavHostController, session: SessionState.
     composable(Routes.PACK) { PackCalculatorScreen(nav) }
     composable(Routes.APP_LOG) { AppLogScreen(nav) }
     composable(Routes.TRACKERS) { TrackersScreen(nav, session) }
+    composable(Routes.BACKUP) { BackupScreen(nav, session) }
 }
