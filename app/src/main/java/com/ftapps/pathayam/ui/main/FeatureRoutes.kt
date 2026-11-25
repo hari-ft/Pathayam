@@ -17,6 +17,7 @@ import com.ftapps.pathayam.ui.money.MoneyScreen
 import com.ftapps.pathayam.ui.money.PackCalculatorScreen
 import com.ftapps.pathayam.ui.money.PricesScreen
 import com.ftapps.pathayam.ui.settings.AppLogScreen
+import com.ftapps.pathayam.ui.trackers.TrackersScreen
 
 fun NavGraphBuilder.featureRoutes(nav: NavHostController, session: SessionState.Ready) {
     val idArg = listOf(navArgument("id") { type = NavType.StringType })
@@ -31,4 +32,5 @@ fun NavGraphBuilder.featureRoutes(nav: NavHostController, session: SessionState.
     composable(Routes.PRICES, idArg) { PricesScreen(nav, session, it.arguments?.getString("id").orEmpty()) }
     composable(Routes.PACK) { PackCalculatorScreen(nav) }
     composable(Routes.APP_LOG) { AppLogScreen(nav) }
+    composable(Routes.TRACKERS) { TrackersScreen(nav, session) }
 }

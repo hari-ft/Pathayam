@@ -37,6 +37,16 @@ import com.ftapps.pathayam.R
 import com.ftapps.pathayam.data.SessionState
 import com.ftapps.pathayam.ui.common.appContainer
 import com.ftapps.pathayam.ui.household.HouseholdSwitcherMenu
+import com.ftapps.pathayam.widget.BuyListWidget
+import com.ftapps.pathayam.work.CleanupService
+import androidx.compose.ui.platform.LocalContext
+import kotlinx.coroutines.delay
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
 
 object Tabs {
     data class Tab(val route: String, val label: Int, val icon: Int)
@@ -65,6 +75,26 @@ fun MainShell(session: SessionState.Ready) {
             container.pendingRoute.value = null
             nav.navigate(it)
         }
+    }
+    val context = LocalContext.current
+    val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
+    LaunchedEffect(Unit) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
+    LaunchedEffect(session.hid) {
+        CleanupService.runIfDue(context.applicationContext, session.hid, session.household.recycleBinDays)
+    }
+    val items by container.store.items.collectAsStateWithLifecycle()
+    val buySignature = remember(items) {
+        items.filter { it.onBuyList && !it.archived }.joinToString { "${it.id}:${it.neededQuantity}:${it.urgent}" }.hashCode()
+    }
+    LaunchedEffect(buySignature, session.hid) {
+        delay(1_500)
+        BuyListWidget.refreshAll(context.applicationContext)
     }
     MainNavGraph(nav = nav, session = session)
 }
