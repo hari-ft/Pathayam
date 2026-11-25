@@ -90,7 +90,7 @@ fun BulkAddScreen(nav: NavHostController, session: SessionState.Ready) {
     val scope = rememberCoroutineScope()
     var text by rememberSaveable { mutableStateOf("") }
     var toList by rememberSaveable { mutableStateOf(true) }
-    val excluded = remember { mutableStateMapOf<Int, Boolean>() }
+    val excluded = remember(text) { mutableStateMapOf<Int, Boolean>() }
     LaunchedEffect(shared) {
         shared?.let {
             text = if (text.isBlank()) it else text + "\n" + it
@@ -145,7 +145,7 @@ fun BulkAddScreen(nav: NavHostController, session: SessionState.Ready) {
             item {
                 OutlinedTextField(
                     value = text,
-                    onValueChange = { text = it; excluded.clear() },
+                    onValueChange = { text = it },
                     placeholder = { Text(stringResource(R.string.bulk_text_hint)) },
                     minLines = 5,
                     modifier = Modifier.fillMaxWidth(),

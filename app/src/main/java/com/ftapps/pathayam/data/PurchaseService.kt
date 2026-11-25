@@ -14,9 +14,13 @@ import com.ftapps.pathayam.domain.text.DuplicateKey
 import com.ftapps.pathayam.domain.text.Money
 import com.ftapps.pathayam.domain.units.PricePerUnit
 import com.ftapps.pathayam.domain.units.UnitKey
+import com.ftapps.pathayam.domain.units.UnitPrice
 import com.ftapps.pathayam.domain.units.Units
 import com.ftapps.pathayam.log.AppLog
+import com.google.firebase.firestore.DocumentReference
 import com.google.firebase.firestore.FieldValue
+import com.google.firebase.firestore.FirebaseFirestoreException
+import com.google.firebase.firestore.WriteBatch
 import java.security.MessageDigest
 import java.time.LocalDate
 import kotlinx.coroutines.tasks.await
@@ -61,7 +65,8 @@ class PurchaseService(private val hid: String, private val actor: Actor) {
         if (line.skip) return null
         if (line.quantity <= 0) return LineProblem.BAD_QUANTITY
         if (line.itemId == null && line.newName.isNullOrBlank()) return LineProblem.NO_ITEM
-        val item = line.itemId?.let(items::get) ?: return null
+        if (line.itemId == null) return null
+        val item = items[line.itemId] ?: return LineProblem.NO_ITEM
         val from = UnitKey.fromKey(line.unit) ?: return LineProblem.UNIT_MISMATCH
         val to = UnitKey.fromKey(item.unit) ?: return LineProblem.UNIT_MISMATCH
         return if (Units.convert(line.quantity, from, to) == null) LineProblem.UNIT_MISMATCH else null
@@ -86,62 +91,98 @@ class PurchaseService(private val hid: String, private val actor: Actor) {
         return Base64.encodeToString(digest, Base64.URL_SAFE or Base64.NO_PADDING or Base64.NO_WRAP).take(32)
     }
 
+    private class Resolved(
+        val line: DraftLine,
+        val lineUnit: UnitKey,
+        val existing: Item?,
+        val itemId: String,
+        val itemUnit: UnitKey,
+        val name: String,
+        val categoryId: String?,
+        val delta: Double,
+        val unitPrice: UnitPrice?,
+        val newItemForm: ItemForm?,
+    )
+
+    private class Op(val size: Int, val write: (WriteBatch) -> Unit)
+
+    private fun resolve(line: DraftLine, items: Map<String, Item>, itemActions: ItemActions): Resolved {
+        val lineUnit = UnitKey.fromKey(line.unit) ?: UnitKey.PCS
+        val existing = line.itemId?.let { items[it] ?: throw IllegalStateException("Purchase line refers to a missing item") }
+        if (existing == null) {
+            val name = line.newName ?: line.text
+            return Resolved(
+                line = line,
+                lineUnit = lineUnit,
+                existing = null,
+                itemId = itemActions.newItemRef().id,
+                itemUnit = lineUnit,
+                name = name,
+                categoryId = line.newCategoryId,
+                delta = line.quantity,
+                unitPrice = PricePerUnit.of(line.price, line.quantity, lineUnit),
+                newItemForm = ItemForm(name = name, categoryId = line.newCategoryId, unit = lineUnit.key),
+            )
+        }
+        val itemUnit = UnitKey.fromKey(existing.unit) ?: throw IllegalStateException("Item has an unknown unit")
+        val delta = Units.convert(line.quantity, lineUnit, itemUnit) ?: throw IllegalStateException("Purchase line unit does not match its item")
+        return Resolved(
+            line = line,
+            lineUnit = lineUnit,
+            existing = existing,
+            itemId = existing.id,
+            itemUnit = itemUnit,
+            name = existing.name,
+            categoryId = existing.categoryId,
+            delta = delta,
+            unitPrice = PricePerUnit.of(line.price, delta, itemUnit, existing.packSize, existing.packUnit?.let { UnitKey.fromKey(it) }),
+            newItemForm = null,
+        )
+    }
+
     fun save(draft: BillDraft, allItems: List<Item>, shops: List<Shop>): String {
-        val items = allItems.associateBy { it.id }
-        val batch = Fs.db.batch()
+        val items = allItems.filter { !it.isDeleted }.associateBy { it.id }
+        val activeLines = draft.lines.filter { !it.skip }
+        check(activeLines.none { problem(it, items) != null }) { "Purchase has lines that cannot be saved" }
         val itemActions = ItemActions(hid, actor)
         val purchaseRef = Fs.purchases(hid).document()
         val dateText = draft.date.toString()
+        val core = mutableListOf<Op>()
+        val extra = mutableListOf<Op>()
 
         val shopId = draft.shopId ?: run {
             val ref = Fs.shops(hid).document()
             val aliases = listOfNotNull(draft.printedShopName?.takeIf { !it.equals(draft.shopName, ignoreCase = true) })
-            batch.set(ref, mapOf("name" to draft.shopName.trim(), "aliases" to aliases))
+            core += Op(1) { it.set(ref, mapOf("name" to draft.shopName.trim(), "aliases" to aliases)) }
             ref.id
         }
         if (draft.shopId != null && draft.printedShopName != null) {
             val shop = shops.firstOrNull { it.id == draft.shopId }
             if (shop != null && !shop.name.equals(draft.printedShopName, ignoreCase = true) && shop.aliases.none { it.equals(draft.printedShopName, ignoreCase = true) }) {
-                batch.update(Fs.shops(hid).document(shop.id), "aliases", FieldValue.arrayUnion(draft.printedShopName))
+                core += Op(1) { it.update(Fs.shops(hid).document(shop.id), "aliases", FieldValue.arrayUnion(draft.printedShopName)) }
             }
         }
 
-        val lines = mutableListOf<PurchaseLine>()
-        val boughtIds = mutableSetOf<String>()
-        draft.lines.filter { !it.skip }.forEach { line ->
-            val lineUnit = UnitKey.fromKey(line.unit) ?: UnitKey.PCS
-            val existing = line.itemId?.let(items::get)
-            val itemId: String
-            val itemUnit: UnitKey
-            val name: String
-            val categoryId: String?
-            if (existing == null) {
-                val ref = itemActions.newItemRef()
-                itemActions.addItemTo(batch, ref, ItemForm(name = line.newName ?: line.text, categoryId = line.newCategoryId, unit = lineUnit.key), null)
-                itemId = ref.id
-                itemUnit = lineUnit
-                name = line.newName ?: line.text
-                categoryId = line.newCategoryId
-            } else {
-                itemId = existing.id
-                itemUnit = UnitKey.fromKey(existing.unit) ?: lineUnit
-                name = existing.name
-                categoryId = existing.categoryId
-            }
-            val delta = Units.convert(line.quantity, lineUnit, itemUnit) ?: line.quantity
-            val planned = existing?.onBuyList == true
-            val unitPrice = PricePerUnit.of(line.price, delta, itemUnit, existing?.packSize, existing?.packUnit?.let { UnitKey.fromKey(it) })
-            val previous = existing?.lastPricePerUnit?.takeIf { existing.lastPriceBasis == unitPrice?.basis?.name }
+        val resolved = activeLines.map { resolve(it, items, itemActions) }
+        resolved.forEach { r ->
+            r.newItemForm?.let { form -> core += Op(2) { itemActions.addItemTo(it, Fs.items(hid).document(r.itemId), form, null) } }
+        }
+        resolved.groupBy { it.itemId }.forEach { (itemId, group) ->
+            val existing = group.first().existing
+            val itemUnit = group.first().itemUnit
+            val delta = group.sumOf { it.delta }
+            val price = group.sumOf { it.line.price }
+            val unitPrice = PricePerUnit.of(price, delta, itemUnit, existing?.packSize, existing?.packUnit?.let { UnitKey.fromKey(it) })
             val update = hashMapOf<String, Any?>(
                 "quantity" to FieldValue.increment(delta),
-                "lastPrice" to if (delta > 0) line.price / delta else line.price,
+                "lastPrice" to if (delta > 0) price / delta else price,
                 "lastPricePerUnit" to unitPrice?.value,
                 "lastPriceBasis" to unitPrice?.basis?.name,
                 "lastShopId" to shopId,
                 "inCart" to false,
                 "updated" to FieldValue.serverTimestamp(),
             )
-            if (planned && existing != null) {
+            if (existing != null && existing.onBuyList) {
                 val remaining = existing.neededQuantity - delta
                 if (remaining <= 0.0001) {
                     update["onBuyList"] = false
@@ -153,104 +194,136 @@ class PurchaseService(private val hid: String, private val actor: Actor) {
                     update["neededQuantity"] = remaining
                 }
             }
-            batch.update(Fs.items(hid).document(itemId), update)
-            itemActions.history(
-                batch,
-                itemId,
-                ItemActions.HISTORY_PURCHASED,
-                listOf(FieldChange("quantity", existing?.quantity?.let(Units::format) ?: "0", Units.format((existing?.quantity ?: 0.0) + delta))),
+            core += Op(1) { it.update(Fs.items(hid).document(itemId), update) }
+            val before = existing?.quantity ?: 0.0
+            val change = FieldChange("quantity", existing?.quantity?.let(Units::format) ?: "0", Units.format(before + delta))
+            extra += Op(1) { itemActions.history(it, itemId, ItemActions.HISTORY_PURCHASED, listOf(change)) }
+        }
+
+        val lines = mutableListOf<PurchaseLine>()
+        resolved.forEachIndexed { index, r ->
+            val line = r.line
+            val existing = r.existing
+            val previous = existing?.lastPricePerUnit?.takeIf { existing.lastPriceBasis == r.unitPrice?.basis?.name }
+            val priceData = mapOf(
+                "itemId" to r.itemId,
+                "shopId" to shopId,
+                "date" to dateText,
+                "price" to line.price,
+                "quantity" to r.delta,
+                "unit" to r.itemUnit.key,
+                "mrp" to line.mrp,
+                "pricePerUnit" to r.unitPrice?.value,
+                "basis" to r.unitPrice?.basis?.name,
+                "purchaseId" to purchaseRef.id,
             )
-            batch.set(
-                Fs.prices(hid).document(),
-                mapOf(
-                    "itemId" to itemId,
-                    "shopId" to shopId,
-                    "date" to dateText,
-                    "price" to line.price,
-                    "quantity" to delta,
-                    "unit" to itemUnit.key,
-                    "mrp" to line.mrp,
-                    "pricePerUnit" to unitPrice?.value,
-                    "basis" to unitPrice?.basis?.name,
-                    "purchaseId" to purchaseRef.id,
-                ),
-            )
+            extra += Op(1) { it.set(Fs.prices(hid).document(priceId(purchaseRef.id, index)), priceData) }
             val normalized = BillMatcher.normalize(line.text)
-            val corrected = line.itemId != line.suggestedItemId || existing == null
+            val corrected = line.itemId != line.suggestedItemId || r.existing == null
             if (draft.source == Purchase.SOURCE_BILL && corrected && normalized.isNotBlank()) {
-                batch.set(Fs.billMatches(hid).document(matchId(shopId, normalized)), mapOf("shopId" to shopId, "text" to normalized, "itemId" to itemId))
+                val matchRef = Fs.billMatches(hid).document(matchId(shopId, normalized))
+                extra += Op(1) { it.set(matchRef, mapOf("shopId" to shopId, "text" to normalized, "itemId" to r.itemId)) }
             }
-            boughtIds += itemId
             lines += PurchaseLine(
-                itemId = itemId,
+                itemId = r.itemId,
                 text = line.text,
-                name = name,
+                name = r.name,
                 quantity = line.quantity,
-                unit = lineUnit.key,
+                unit = r.lineUnit.key,
                 price = line.price,
                 mrp = line.mrp,
-                planned = planned,
-                stockDelta = delta,
-                prevOnBuyList = existing?.onBuyList ?: false,
-                prevNeeded = existing?.neededQuantity ?: 0.0,
-                newItem = existing == null,
-                perUnit = unitPrice?.value,
-                basis = unitPrice?.basis?.name,
+                planned = r.existing?.onBuyList == true,
+                stockDelta = r.delta,
+                prevOnBuyList = r.existing?.onBuyList ?: false,
+                prevNeeded = r.existing?.neededQuantity ?: 0.0,
+                newItem = r.existing == null,
+                perUnit = r.unitPrice?.value,
+                basis = r.unitPrice?.basis?.name,
                 previousPerUnit = previous,
-                categoryId = categoryId,
+                categoryId = r.categoryId,
             )
         }
+        val boughtIds = resolved.mapTo(HashSet()) { it.itemId }
         val missed = allItems.filter { it.onBuyList && !it.isDeleted && !it.archived && it.id !in boughtIds }
             .map { mapOf("itemId" to it.id, "name" to it.name) }
-        batch.set(
-            purchaseRef,
-            mapOf(
-                "date" to dateText,
-                "shopId" to shopId,
-                "shopName" to draft.shopName.trim(),
-                "total" to draft.effectiveTotal,
-                "source" to draft.source,
-                "addedBy" to actor.uid,
-                "addedByName" to actor.name,
-                "duplicateKey" to duplicateKey(draft),
-                "lines" to lines.map { it.toMap() },
-                "missed" to missed,
-                "at" to FieldValue.serverTimestamp(),
-            ),
+        val purchaseData = mapOf(
+            "date" to dateText,
+            "shopId" to shopId,
+            "shopName" to draft.shopName.trim(),
+            "total" to draft.effectiveTotal,
+            "source" to draft.source,
+            "addedBy" to actor.uid,
+            "addedByName" to actor.name,
+            "duplicateKey" to duplicateKey(draft),
+            "lines" to lines.map { it.toMap() },
+            "missed" to missed,
+            "at" to FieldValue.serverTimestamp(),
         )
-        ActivityLog.add(batch, hid, actor, ActivityLog.PURCHASE_SAVED, draft.shopName)
-        batch.commitInBackground(TAG, "save purchase")
-        AppLog.i(TAG, "Purchase saved with ${lines.size} lines")
+        core += Op(1) { it.set(purchaseRef, purchaseData) }
+        core += Op(1) { ActivityLog.add(it, hid, actor, ActivityLog.PURCHASE_SAVED, draft.shopName) }
+
+        val batches = OpBatches.split(core, extra, MAX_BATCH_OPS) { it.size }
+        batches.forEachIndexed { index, ops ->
+            val batch = Fs.db.batch()
+            ops.forEach { it.write(batch) }
+            batch.commitInBackground(TAG, if (index == 0) "save purchase" else "save purchase details")
+        }
+        AppLog.i(TAG, "Purchase saved with ${lines.size} lines in ${batches.size} batches")
         return purchaseRef.id
     }
 
-    suspend fun undo(purchase: Purchase, allItems: List<Item>) {
-        val items = allItems.associateBy { it.id }
-        val batch = Fs.db.batch()
+    private fun priceId(purchaseId: String, index: Int): String = "${purchaseId}_$index"
+
+    suspend fun undo(purchase: Purchase, allItems: List<Item>): Boolean {
+        val known = allItems.mapTo(HashSet()) { it.id }
+        val purchaseRef = Fs.purchases(hid).document(purchase.id)
         val itemActions = ItemActions(hid, actor)
-        purchase.lines.forEach { line ->
-            val id = line.itemId ?: return@forEach
-            val item = items[id] ?: return@forEach
-            val update = hashMapOf<String, Any?>("quantity" to FieldValue.increment(-line.stockDelta), "updated" to FieldValue.serverTimestamp())
-            if (line.planned) {
-                update["onBuyList"] = line.prevOnBuyList
-                update["neededQuantity"] = line.prevNeeded
+        val priceRefs = (purchase.lines.indices.map { Fs.prices(hid).document(priceId(purchase.id, it)) } + legacyPriceRefs(purchase.id))
+            .distinctBy { it.path }
+        val linesByItem = purchase.lines
+            .mapNotNull { line -> line.itemId?.takeIf { it in known }?.let { it to line } }
+            .groupBy({ it.first }, { it.second })
+        val task = Fs.db.runTransaction { transaction ->
+            val stillSaved = transaction.get(purchaseRef).exists()
+            if (stillSaved) {
+                val snapshots = linesByItem.keys.associateWith { transaction.get(Fs.items(hid).document(it)) }
+                linesByItem.forEach { (itemId, itemLines) ->
+                    val snapshot = snapshots.getValue(itemId)
+                    if (!snapshot.exists()) return@forEach
+                    val delta = itemLines.sumOf { it.stockDelta }
+                    val update = hashMapOf<String, Any?>("quantity" to FieldValue.increment(-delta), "updated" to FieldValue.serverTimestamp())
+                    itemLines.firstOrNull { it.planned }?.let { planned ->
+                        update["onBuyList"] = planned.prevOnBuyList
+                        update["neededQuantity"] = planned.prevNeeded
+                    }
+                    transaction.update(snapshot.reference, update)
+                    val before = snapshot.dblOr("quantity").coerceAtLeast(0.0)
+                    val change = FieldChange("quantity", Units.format(before), Units.format((before - delta).coerceAtLeast(0.0)))
+                    transaction.set(Fs.history(hid, itemId).document(), itemActions.historyData(ItemActions.HISTORY_PURCHASE_UNDONE, listOf(change)))
+                }
+                priceRefs.forEach { transaction.delete(it) }
+                transaction.delete(purchaseRef)
+                transaction.set(Fs.activity(hid).document(), ActivityLog.entry(actor, ActivityLog.PURCHASE_UNDONE, purchase.shopName.orEmpty()))
             }
-            batch.update(Fs.items(hid).document(id), update)
-            itemActions.history(
-                batch, id, ItemActions.HISTORY_PURCHASE_UNDONE,
-                listOf(FieldChange("quantity", Units.format(item.quantity), Units.format((item.quantity - line.stockDelta).coerceAtLeast(0.0)))),
-            )
+            stillSaved
         }
-        val prices = withTimeoutOrNull(10_000) { Fs.prices(hid).whereEqualTo("purchaseId", purchase.id).get().await().documents }.orEmpty()
-        prices.forEach { batch.delete(it.reference) }
-        batch.delete(Fs.purchases(hid).document(purchase.id))
-        ActivityLog.add(batch, hid, actor, ActivityLog.PURCHASE_UNDONE, purchase.shopName.orEmpty())
-        batch.commitInBackground(TAG, "undo purchase")
-        AppLog.i(TAG, "Purchase undone")
+        val undone = withTimeoutOrNull(UNDO_TIMEOUT_MS) { task.await() } ?: throw IllegalStateException("Undo not confirmed in time")
+        AppLog.i(TAG, if (undone) "Purchase undone" else "Purchase was already undone")
+        return undone
+    }
+
+    private suspend fun legacyPriceRefs(purchaseId: String): List<DocumentReference> = try {
+        withTimeoutOrNull(10_000) {
+            Fs.prices(hid).whereEqualTo("purchaseId", purchaseId).get().await().documents.map { it.reference }
+        }.orEmpty()
+    } catch (error: FirebaseFirestoreException) {
+        AppLog.w(TAG, "Could not look up older price records", error)
+        emptyList()
     }
 
     private companion object {
         const val TAG = "Purchases"
+        const val MAX_BATCH_OPS = 450
+        const val UNDO_TIMEOUT_MS = 20_000L
     }
 }

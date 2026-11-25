@@ -140,7 +140,7 @@ data class Item(
             subcategoryId = doc.str("subcategoryId"),
             hasThumbnail = doc.bool("hasThumbnail"),
             thumbBytes = doc.lng("thumbBytes") ?: 0L,
-            quantity = doc.dblOr("quantity"),
+            quantity = doc.dblOr("quantity").coerceAtLeast(0.0),
             unit = doc.str("unit") ?: "pcs",
             packSize = doc.dbl("packSize"),
             packUnit = doc.str("packUnit"),

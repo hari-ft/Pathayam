@@ -18,7 +18,7 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.tasks.await
-import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 
 fun Query.snapshotsFlow(): Flow<QuerySnapshot> = callbackFlow {
     val registration = addSnapshotListener(MetadataChanges.INCLUDE) { snapshot, error ->
@@ -84,6 +84,18 @@ fun WriteBatch.commitInBackground(tag: String, what: String) {
     }
 }
 
-suspend fun WriteBatch.commitOnline(timeoutMs: Long = 20_000) {
-    withTimeout(timeoutMs) { commit().await() }
+suspend fun WriteBatch.commitOnline(timeoutMs: Long = 20_000): Boolean {
+    val task = commit()
+    val confirmed = withTimeoutOrNull(timeoutMs) {
+        task.await()
+        true
+    } ?: false
+    if (!confirmed) {
+        AppLog.w("Firestore", "Write not confirmed within ${timeoutMs}ms, it stays queued and commits when online")
+        task.addOnFailureListener { error ->
+            AppLog.e("Firestore", "Queued write failed", error)
+            WriteErrors.report(error)
+        }
+    }
+    return confirmed
 }

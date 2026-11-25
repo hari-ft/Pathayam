@@ -1,5 +1,6 @@
 package com.ftapps.pathayam.ui.gate
 
+import androidx.activity.compose.BackHandler
 import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricPrompt
 import androidx.compose.foundation.Image
@@ -101,10 +102,15 @@ fun AppGates(signedIn: Boolean, content: @Composable () -> Unit) {
     val current = config
     when {
         current != null && current.minVersion > 0 && versionCode < current.minVersion -> BlockedScreen(current.note)
-        signedIn && biometric && !unlocked -> LockScreen(onUnlocked = { unlocked = true })
-        session is SessionState.Ready && !tourSeen -> TourScreen(onDone = { scope.launch { container.prefs.setTourSeen() } })
-        else -> {
+        session is SessionState.Ready && !tourSeen && !(signedIn && biometric && !unlocked) -> TourScreen(onDone = { scope.launch { container.prefs.setTourSeen() } })
+        else -> Box(Modifier.fillMaxSize()) {
             content()
+            if (signedIn && biometric && !unlocked) {
+                Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+                    BackHandler {}
+                    LockScreen(onUnlocked = { unlocked = true })
+                }
+            }
             if (current != null && !updateDismissed && current.latestVersion > versionCode) {
                 AlertDialog(
                     onDismissRequest = { updateDismissed = true },

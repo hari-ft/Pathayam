@@ -177,8 +177,7 @@ fun MergeScreen(nav: NavHostController, session: SessionState.Ready, sourceId: S
                 } else {
                     scope.launch {
                         if (actions.merge(source, chosen)) {
-                            nav.popBackStack(Routes.ITEMS, inclusive = false)
-                            nav.navigate(Routes.item(chosen.id))
+                            nav.navigate(Routes.item(chosen.id)) { popUpTo(Routes.ITEM) { inclusive = true } }
                         }
                     }
                 }
@@ -203,6 +202,7 @@ fun CategoriesScreen(nav: NavHostController, session: SessionState.Ready) {
     val container = appContainer()
     val categories by container.store.categories.collectAsStateWithLifecycle()
     val items by container.store.items.collectAsStateWithLifecycle()
+    val allItems by container.store.allItems.collectAsStateWithLifecycle()
     val actions = rememberListActions(session)
     var adding by remember { mutableStateOf(false) }
     var renaming by remember { mutableStateOf<Category?>(null) }
@@ -261,13 +261,13 @@ fun CategoriesScreen(nav: NavHostController, session: SessionState.Ready) {
     renaming?.let { c -> TextInputDialog(stringResource(R.string.action_rename), stringResource(R.string.item_name), c.name, onConfirm = { renaming = null; actions.renameCategory(c, it) }, onDismiss = { renaming = null }) }
     deleting?.let { c ->
         ConfirmDialog(stringResource(R.string.categories_delete_title, c.name), stringResource(R.string.categories_delete_body), stringResource(R.string.action_delete),
-            onConfirm = { deleting = null; actions.deleteCategory(c, items) }, onDismiss = { deleting = null }, destructive = true)
+            onConfirm = { deleting = null; actions.deleteCategory(c, allItems) }, onDismiss = { deleting = null }, destructive = true)
     }
     addingSub?.let { c -> TextInputDialog(stringResource(R.string.categories_add_sub), stringResource(R.string.item_name), onConfirm = { addingSub = null; actions.addSubcategory(c, it) }, onDismiss = { addingSub = null }) }
     renamingSub?.let { (c, s) -> TextInputDialog(stringResource(R.string.action_rename), stringResource(R.string.item_name), s.name, onConfirm = { renamingSub = null; actions.renameSubcategory(c, s, it) }, onDismiss = { renamingSub = null }) }
     deletingSub?.let { (c, s) ->
         ConfirmDialog(stringResource(R.string.categories_delete_title, s.name), stringResource(R.string.categories_sub_delete_body), stringResource(R.string.action_delete),
-            onConfirm = { deletingSub = null; actions.deleteSubcategory(c, s, items) }, onDismiss = { deletingSub = null }, destructive = true)
+            onConfirm = { deletingSub = null; actions.deleteSubcategory(c, s, allItems) }, onDismiss = { deletingSub = null }, destructive = true)
     }
 }
 

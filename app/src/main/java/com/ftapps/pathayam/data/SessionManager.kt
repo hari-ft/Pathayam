@@ -7,6 +7,8 @@ import com.ftapps.pathayam.data.model.Member
 import com.ftapps.pathayam.data.model.UserProfile
 import com.ftapps.pathayam.log.AppLog
 import com.google.firebase.firestore.FirebaseFirestoreException
+import com.google.firebase.firestore.Source
+import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -23,6 +25,7 @@ import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.tasks.await
 
 sealed interface SessionState {
     data object Loading : SessionState
@@ -112,11 +115,41 @@ class SessionManager(
         .map { it.second?.uid to it.second?.householdIds.orEmpty() }
         .distinctUntilChanged()
         .mapLatest { (uid, ids) ->
-            ids.mapNotNull { id ->
-                households.fetchHousehold(id)?.let { HouseholdSummary(it.id, it.name, it.ownerId == uid) }
-            }
+            ids.mapNotNull { id -> summary(uid, id) }
         }
         .stateIn(scope, SharingStarted.Eagerly, emptyList())
+
+    private suspend fun summary(uid: String?, hid: String): HouseholdSummary? = try {
+        val doc = Fs.household(hid).get().await()
+        if (doc.exists()) Household.from(doc).let { HouseholdSummary(it.id, it.name, it.ownerId == uid) } else null
+    } catch (error: FirebaseFirestoreException) {
+        if (error.isPermissionDenied() && uid != null) pruneIfStale(uid, hid)
+        null
+    } catch (error: CancellationException) {
+        throw error
+    } catch (error: Exception) {
+        AppLog.w(TAG, "Could not load a household summary", error)
+        null
+    }
+
+    private suspend fun pruneIfStale(uid: String, hid: String) {
+        val committedIds = try {
+            Fs.user(uid).get(Source.SERVER).await().strList("householdIds")
+        } catch (error: FirebaseFirestoreException) {
+            return
+        }
+        if (hid !in committedIds) return
+        val denied = try {
+            Fs.household(hid).get(Source.SERVER).await()
+            false
+        } catch (error: FirebaseFirestoreException) {
+            error.isPermissionDenied()
+        }
+        if (!denied) return
+        AppLog.w(TAG, "Household no longer readable, removing it from the profile")
+        profiles.removeHousehold(uid, hid)
+        if (prefs.lastHouseholdNow() == hid) prefs.setLastHousehold(null)
+    }
 
     private fun onLostAccess(profile: UserProfile, hid: String) {
         scope.launch {

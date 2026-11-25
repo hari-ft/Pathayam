@@ -240,13 +240,13 @@ class PhotoPicker(val pickFromGallery: () -> Unit, val takePhoto: () -> Unit)
 fun rememberPhotoPicker(onThumbnail: (ByteArray?) -> Unit): PhotoPicker {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var pendingFile by remember { mutableStateOf<File?>(null) }
+    var pendingPath by rememberSaveable { mutableStateOf<String?>(null) }
     val gallery = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri: Uri? ->
         if (uri != null) scope.launch { onThumbnail(Thumbnails.fromUri(context, uri)) }
     }
     val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { saved ->
-        val file = pendingFile
-        pendingFile = null
+        val file = pendingPath?.let(::File)
+        pendingPath = null
         if (file != null) {
             scope.launch {
                 if (saved) onThumbnail(Thumbnails.fromUri(context, Captures.uriFor(context, file)))
@@ -259,7 +259,7 @@ fun rememberPhotoPicker(onThumbnail: (ByteArray?) -> Unit): PhotoPicker {
             pickFromGallery = { gallery.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
             takePhoto = {
                 val file = Captures.newFile(context)
-                pendingFile = file
+                pendingPath = file.absolutePath
                 camera.launch(Captures.uriFor(context, file))
             },
         )

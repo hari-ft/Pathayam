@@ -33,6 +33,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -158,8 +159,16 @@ fun ListEditScreen(nav: NavHostController, session: SessionState.Ready, id: Stri
     val items by container.store.items.collectAsStateWithLifecycle()
     val actions = rememberListActions(session)
     val existing = if (dish) dishList.firstOrNull { it.id == id }?.let { it.name to it.lines } else templates.firstOrNull { it.id == id }?.let { it.name to it.lines }
-    var name by remember(existing) { mutableStateOf(existing?.first.orEmpty()) }
-    val lines = remember(existing) { mutableStateListOf<ListLine>().apply { addAll(existing?.second.orEmpty()) } }
+    var name by remember(id) { mutableStateOf("") }
+    val lines = remember(id) { mutableStateListOf<ListLine>() }
+    var initialized by remember(id) { mutableStateOf(id == NEW) }
+    LaunchedEffect(existing) {
+        if (!initialized && existing != null) {
+            name = existing.first
+            lines.addAll(existing.second)
+            initialized = true
+        }
+    }
     var picking by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
     val byId = items.associateBy { it.id }
@@ -183,10 +192,15 @@ fun ListEditScreen(nav: NavHostController, session: SessionState.Ready, id: Stri
                 val item = byId[line.itemId]
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(item?.name ?: stringResource(R.string.unknown), modifier = Modifier.weight(1f))
+                    var qtyText by remember(line.itemId, index) { mutableStateOf(Formats.plain(line.quantity)) }
                     OutlinedTextField(
-                        value = Formats.plain(line.quantity),
-                        onValueChange = { value -> value.replace(',', '.').toDoubleOrNull()?.let { lines[index] = line.copy(quantity = it) } },
+                        value = qtyText,
+                        onValueChange = { value ->
+                            qtyText = value.take(8)
+                            value.replace(',', '.').toDoubleOrNull()?.takeIf { it > 0 }?.let { q -> lines[index] = lines[index].copy(quantity = q) }
+                        },
                         singleLine = true,
+                        isError = qtyText.replace(',', '.').toDoubleOrNull()?.let { it <= 0 } ?: true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         modifier = Modifier.width(90.dp),
                     )

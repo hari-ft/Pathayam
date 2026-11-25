@@ -319,7 +319,7 @@ fun PricesScreen(nav: NavHostController, session: SessionState.Ready, itemId: St
                     Column(horizontalAlignment = Alignment.End) {
                         Text(stringResource(R.string.prices_paid, Formats.money(record.price), Formats.quantity(record.quantity, record.unit)))
                         record.pricePerUnit?.let { Text(stringResource(R.string.prices_per, Formats.money(it), basisLabel(record.basis)), style = MaterialTheme.typography.bodySmall) }
-                        record.mrp?.let { Text("MRP ${Formats.money(it)}", style = MaterialTheme.typography.bodySmall) }
+                        record.mrp?.let { Text(stringResource(R.string.mrp_value, Formats.money(it)),style = MaterialTheme.typography.bodySmall) }
                     }
                 }
             }

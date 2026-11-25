@@ -38,4 +38,5 @@
     <string name="pack_more">%1$s more</string>
     <string name="pack_not_comparable">Cannot compare with the others</string>
     <string name="pack_scan">Scan label</string>
+    <string name="mrp_value">MRP %1$s</string>
 </resources>

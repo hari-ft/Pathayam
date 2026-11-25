@@ -10,21 +10,26 @@ import com.ftapps.pathayam.data.toTimestamp
 import com.ftapps.pathayam.domain.cleanup.BinItem
 import com.ftapps.pathayam.domain.cleanup.CleanupPlanner
 import com.ftapps.pathayam.log.AppLog
+import com.google.firebase.firestore.DocumentSnapshot
+import com.google.firebase.firestore.FieldPath
 import com.google.firebase.firestore.FirebaseFirestoreException
 import com.google.firebase.firestore.Source
+import com.google.firebase.firestore.WriteBatch
+import java.time.Duration
 import java.time.Instant
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.tasks.await
-import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 
 object CleanupService {
     private const val TAG = "CleanupService"
     private const val BATCH_LIMIT = 400
-    private const val ITEMS_PER_BATCH = 200
+    private const val ITEMS_PER_BATCH = 30
     private const val MAX_ROUNDS = 25
     private const val COMMIT_TIMEOUT_MS = 30_000L
+    private const val ACTIVITY_MARGIN_DAYS = 1L
 
     private val mutex = Mutex()
 
@@ -36,7 +41,7 @@ object CleanupService {
             if (!CleanupPlanner.shouldRun(last, now)) return
             val activityOk = step("activity") { deleteOldActivity(hid, now) }
             val binOk = step("recycle bin") { purgeBin(hid, now, recycleBinDays) }
-            if (activityOk || binOk) prefs.setLastCleanup(hid, now.toEpochMilli())
+            if (activityOk && binOk) prefs.setLastCleanup(hid, now.toEpochMilli())
         }
     }
 
@@ -59,8 +64,15 @@ object CleanupService {
         false
     }
 
+    private suspend fun commit(batch: WriteBatch) {
+        withTimeoutOrNull(COMMIT_TIMEOUT_MS) {
+            batch.commit().await()
+            true
+        } ?: throw IllegalStateException("Clean-up write not confirmed in time")
+    }
+
     private suspend fun deleteOldActivity(hid: String, now: Instant): Int {
-        val cutoff = CleanupPlanner.activityCutoff(now).toTimestamp()
+        val cutoff = CleanupPlanner.activityCutoff(now).minus(Duration.ofDays(ACTIVITY_MARGIN_DAYS)).toTimestamp()
         var removed = 0
         repeat(MAX_ROUNDS) {
             val snapshot = Fs.activity(hid)
@@ -71,7 +83,7 @@ object CleanupService {
             if (snapshot.isEmpty) return removed
             val batch = Fs.db.batch()
             snapshot.documents.forEach { batch.delete(it.reference) }
-            withTimeout(COMMIT_TIMEOUT_MS) { batch.commit().await() }
+            commit(batch)
             removed += snapshot.size()
             if (snapshot.size() < BATCH_LIMIT) return removed
         }
@@ -80,20 +92,52 @@ object CleanupService {
 
     private suspend fun purgeBin(hid: String, now: Instant, recycleBinDays: Int): Int {
         val snapshot = Fs.items(hid).whereNotEqualTo("deletedAt", null).get(Source.SERVER).await()
-        val docs = snapshot.documents.associateBy { it.id }
-        val binItems = snapshot.documents.mapNotNull { doc -> doc.instant("deletedAt")?.let { BinItem(doc.id, it) } }
-        val expired = CleanupPlanner.expiredBinItems(binItems, now, recycleBinDays)
+        val expired = CleanupPlanner.expiredBinItems(binItems(snapshot.documents), now, recycleBinDays)
         if (expired.isEmpty()) return 0
         var removed = 0
+        var failure: Exception? = null
         expired.chunked(ITEMS_PER_BATCH).forEach { chunk ->
-            val batch = Fs.db.batch()
-            chunk.forEach { id ->
-                batch.delete(Fs.items(hid).document(id))
-                if (docs[id]?.bool("hasThumbnail") == true) batch.delete(Fs.thumbs(hid).document(id))
+            val fresh = Fs.items(hid).whereIn(FieldPath.documentId(), chunk).get(Source.SERVER).await().documents
+            val stillExpired = CleanupPlanner.expiredBinItems(binItems(fresh), now, recycleBinDays).toSet()
+            val docs = fresh.filter { it.id in stillExpired }
+            if (docs.isEmpty()) return@forEach
+            try {
+                commit(deleteBatch(hid, docs))
+                removed += docs.size
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                AppLog.w(TAG, "Bin batch failed, retrying one item at a time", error)
+                docs.forEach { doc ->
+                    try {
+                        commit(deleteBatch(hid, listOf(doc)))
+                        removed += 1
+                    } catch (itemError: CancellationException) {
+                        throw itemError
+                    } catch (itemError: Exception) {
+                        if (itemError is FirebaseFirestoreException && itemError.isPermissionDenied()) {
+                            AppLog.w(TAG, "Bin item purge not allowed", itemError)
+                        } else {
+                            AppLog.w(TAG, "Bin item purge failed", itemError)
+                            failure = itemError
+                        }
+                    }
+                }
             }
-            withTimeout(COMMIT_TIMEOUT_MS) { batch.commit().await() }
-            removed += chunk.size
         }
+        failure?.let { throw it }
         return removed
+    }
+
+    private fun binItems(docs: List<DocumentSnapshot>): List<BinItem> =
+        docs.mapNotNull { doc -> doc.instant("deletedAt")?.let { BinItem(doc.id, it) } }
+
+    private fun deleteBatch(hid: String, docs: List<DocumentSnapshot>): WriteBatch {
+        val batch = Fs.db.batch()
+        docs.forEach { doc ->
+            batch.delete(Fs.items(hid).document(doc.id))
+            if (doc.bool("hasThumbnail")) batch.delete(Fs.thumbs(hid).document(doc.id))
+        }
+        return batch
     }
 }

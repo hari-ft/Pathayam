@@ -33,15 +33,14 @@ object ActivityLog {
     const val BACKUP_RESTORED = "backup_restored"
 
     fun add(batch: WriteBatch, hid: String, actor: Actor, action: String, target: String) {
-        batch.set(
-            Fs.activity(hid).document(),
-            mapOf(
-                "at" to FieldValue.serverTimestamp(),
-                "by" to actor.uid,
-                "byName" to actor.name,
-                "action" to action,
-                "target" to target.take(200),
-            ),
-        )
+        batch.set(Fs.activity(hid).document(), entry(actor, action, target))
     }
+
+    fun entry(actor: Actor, action: String, target: String): Map<String, Any?> = mapOf(
+        "at" to FieldValue.serverTimestamp(),
+        "by" to actor.uid,
+        "byName" to actor.name,
+        "action" to action,
+        "target" to target.take(200),
+    )
 }

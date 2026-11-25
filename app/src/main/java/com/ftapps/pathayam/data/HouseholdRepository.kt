@@ -10,6 +10,7 @@ import com.ftapps.pathayam.log.AppLog
 import com.google.firebase.firestore.CollectionReference
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestoreException
+import com.google.firebase.firestore.Source
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.tasks.await
@@ -60,15 +61,13 @@ class HouseholdRepository(private val appContext: Context) {
             batch.set(Fs.invite(code), mapOf("householdId" to ref.id))
             batch.update(Fs.user(actor.uid), mapOf("householdIds" to FieldValue.arrayUnion(ref.id), "joinHid" to ref.id))
             try {
-                batch.commitOnline()
+                val confirmed = batch.commitOnline()
                 seedCategories(ref.id)
-                AppLog.i(TAG, "Household created")
+                AppLog.i(TAG, if (confirmed) "Household created" else "Household created, waiting to sync")
                 return ref.id
             } catch (error: FirebaseFirestoreException) {
                 AppLog.w(TAG, "Create household attempt ${attempt + 1} failed: ${error.code}")
                 if (!error.isPermissionDenied()) throw HouseholdException(HouseholdError.UNKNOWN, error)
-            } catch (error: kotlinx.coroutines.TimeoutCancellationException) {
-                throw HouseholdException(HouseholdError.OFFLINE, error)
             }
         }
         throw HouseholdException(HouseholdError.UNKNOWN)
@@ -84,7 +83,8 @@ class HouseholdRepository(private val appContext: Context) {
             throw HouseholdException(HouseholdError.UNKNOWN, error)
         }
         val hid = invite.str("householdId") ?: throw HouseholdException(HouseholdError.CODE_NOT_FOUND)
-        if (hid in currentIds) throw HouseholdException(HouseholdError.ALREADY_MEMBER)
+        if (isMember(hid, actor.uid)) throw HouseholdException(HouseholdError.ALREADY_MEMBER)
+        if (hid in currentIds) AppLog.w(TAG, "Profile lists the household but membership is missing, joining again")
         val batch = Fs.db.batch()
         batch.set(
             Fs.members(hid).document(actor.uid),
@@ -95,8 +95,6 @@ class HouseholdRepository(private val appContext: Context) {
             batch.commitOnline()
         } catch (error: FirebaseFirestoreException) {
             throw HouseholdException(if (error.isPermissionDenied()) HouseholdError.CODE_NOT_FOUND else HouseholdError.UNKNOWN, error)
-        } catch (error: kotlinx.coroutines.TimeoutCancellationException) {
-            throw HouseholdException(HouseholdError.OFFLINE, error)
         }
         val activity = Fs.db.batch()
         ActivityLog.add(activity, hid, actor, ActivityLog.MEMBER_JOINED, actor.name)
@@ -119,11 +117,21 @@ class HouseholdRepository(private val appContext: Context) {
                 return code
             } catch (error: FirebaseFirestoreException) {
                 if (!error.isPermissionDenied()) throw HouseholdException(HouseholdError.UNKNOWN, error)
-            } catch (error: kotlinx.coroutines.TimeoutCancellationException) {
-                throw HouseholdException(HouseholdError.OFFLINE, error)
             }
         }
         throw HouseholdException(HouseholdError.UNKNOWN)
+    }
+
+    private suspend fun isMember(hid: String, uid: String): Boolean = try {
+        withTimeout(TIMEOUT) { Fs.members(hid).document(uid).get(Source.SERVER).await() }.exists()
+    } catch (error: kotlinx.coroutines.TimeoutCancellationException) {
+        throw HouseholdException(HouseholdError.OFFLINE, error)
+    } catch (error: FirebaseFirestoreException) {
+        when {
+            error.isPermissionDenied() -> false
+            error.code == FirebaseFirestoreException.Code.UNAVAILABLE -> throw HouseholdException(HouseholdError.OFFLINE, error)
+            else -> throw HouseholdException(HouseholdError.UNKNOWN, error)
+        }
     }
 
     suspend fun handOver(hid: String, newOwner: Member, actor: Actor) {
@@ -175,7 +183,7 @@ class HouseholdRepository(private val appContext: Context) {
     suspend fun deleteEverything(household: Household) {
         val hid = household.id
         runOnline {
-            val items = Fs.items(hid).get().await().documents
+            val items = serverRead { Fs.items(hid).get(Source.SERVER).await().documents }
             for (item in items) {
                 deleteCollection(Fs.history(hid, item.id))
                 deleteCollection(Fs.comments(hid, item.id))
@@ -183,7 +191,7 @@ class HouseholdRepository(private val appContext: Context) {
             for (name in Fs.householdDataCollections) {
                 deleteCollection(Fs.household(hid).collection(name))
             }
-            val others = Fs.members(hid).get().await().documents.filter { it.id != household.ownerId }
+            val others = serverRead { Fs.members(hid).get(Source.SERVER).await().documents }.filter { it.id != household.ownerId }
             if (others.isNotEmpty()) {
                 val batch = Fs.db.batch()
                 others.forEach { batch.delete(it.reference) }
@@ -200,7 +208,7 @@ class HouseholdRepository(private val appContext: Context) {
 
     private suspend fun deleteCollection(collection: CollectionReference) {
         while (true) {
-            val docs = collection.limit(400).get().await().documents
+            val docs = serverRead { collection.limit(400).get(Source.SERVER).await().documents }
             if (docs.isEmpty()) return
             val batch = Fs.db.batch()
             docs.forEach { batch.delete(it.reference) }
@@ -233,12 +241,21 @@ class HouseholdRepository(private val appContext: Context) {
         batch.commitInBackground(TAG, "seed categories")
     }
 
-    private suspend fun <T> runOnline(block: suspend () -> T): T = try {
-        block()
+    private suspend fun <T> serverRead(block: suspend () -> T): T = try {
+        withTimeout(TIMEOUT) { block() }
     } catch (error: kotlinx.coroutines.TimeoutCancellationException) {
         throw HouseholdException(HouseholdError.OFFLINE, error)
+    }
+
+    private suspend fun <T> runOnline(block: suspend () -> T): T = try {
+        block()
     } catch (error: FirebaseFirestoreException) {
-        throw HouseholdException(if (error.isPermissionDenied()) HouseholdError.NOT_ALLOWED else HouseholdError.UNKNOWN, error)
+        val kind = when {
+            error.isPermissionDenied() -> HouseholdError.NOT_ALLOWED
+            error.code == FirebaseFirestoreException.Code.UNAVAILABLE -> HouseholdError.OFFLINE
+            else -> HouseholdError.UNKNOWN
+        }
+        throw HouseholdException(kind, error)
     }
 
     private companion object {

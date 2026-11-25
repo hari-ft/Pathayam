@@ -8,6 +8,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
@@ -26,7 +29,13 @@ import com.ftapps.pathayam.ui.main.MainShell
 @Composable
 fun RootScreen() {
     val container = appContainer()
-    val state by container.session.state.collectAsStateWithLifecycle()
+    val raw by container.session.state.collectAsStateWithLifecycle()
+    var lastReady by remember { mutableStateOf<SessionState.Ready?>(null) }
+    val state = when (val current = raw) {
+        is SessionState.Ready -> current.also { lastReady = it }
+        SessionState.Loading -> lastReady ?: current
+        else -> current.also { lastReady = null }
+    }
     Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         AppGates(signedIn = state !is SessionState.SignedOut && state !is SessionState.Loading) {
             when (val s = state) {

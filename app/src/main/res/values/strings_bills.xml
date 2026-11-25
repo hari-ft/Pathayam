@@ -59,6 +59,7 @@
     <string name="review_duplicate_title">Possible duplicate</string>
     <string name="review_duplicate_body">A purchase with the same date, total and shop is already saved. Save this one anyway?</string>
     <string name="review_save_anyway">Save anyway</string>
+    <string name="review_too_long">This bill could not be saved. It may have too many lines; split it into two purchases, or check that every matched item still exists.</string>
     <string name="review_shop_required">Enter or pick the shop</string>
     <string name="purchase_title">Purchase</string>
     <string name="purchase_by">Added by %1$s</string>

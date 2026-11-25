@@ -29,6 +29,7 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -63,11 +64,13 @@ fun ScanLabelDialog(onDismiss: () -> Unit, onResult: (LabelResult) -> Unit) {
     val nameWords = remember { mutableStateListOf<String>() }
     var sizeText by remember { mutableStateOf<String?>(null) }
     var priceText by remember { mutableStateOf<String?>(null) }
-    var pending by remember { mutableStateOf<Pair<File, Boolean>?>(null) }
+    var pendingPath by rememberSaveable { mutableStateOf<String?>(null) }
+    var pendingFront by rememberSaveable { mutableStateOf(true) }
 
     val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { saved ->
-        val (file, isFront) = pending ?: return@rememberLauncherForActivityResult
-        pending = null
+        val file = pendingPath?.let(::File) ?: return@rememberLauncherForActivityResult
+        val isFront = pendingFront
+        pendingPath = null
         scope.launch {
             if (saved) {
                 busy = true
@@ -81,7 +84,8 @@ fun ScanLabelDialog(onDismiss: () -> Unit, onResult: (LabelResult) -> Unit) {
 
     fun capture(front: Boolean) {
         val file = Captures.newFile(context)
-        pending = file to front
+        pendingPath = file.absolutePath
+        pendingFront = front
         camera.launch(Captures.uriFor(context, file))
     }
 

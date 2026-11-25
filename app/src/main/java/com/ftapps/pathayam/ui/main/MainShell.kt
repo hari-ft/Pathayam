@@ -68,12 +68,12 @@ fun MainShell(session: SessionState.Ready) {
     val shared by container.pendingShareText.collectAsStateWithLifecycle()
     val pendingRoute by container.pendingRoute.collectAsStateWithLifecycle()
     LaunchedEffect(shared) {
-        if (shared != null) nav.navigate(Routes.BULK)
+        if (shared != null) nav.navigate(Routes.BULK) { launchSingleTop = true }
     }
     LaunchedEffect(pendingRoute) {
-        pendingRoute?.let {
+        pendingRoute?.let { route ->
             container.pendingRoute.value = null
-            nav.navigate(it)
+            nav.navigateTab(route)
         }
     }
     val context = LocalContext.current
@@ -97,6 +97,18 @@ fun MainShell(session: SessionState.Ready) {
         BuyListWidget.refreshAll(context.applicationContext)
     }
     MainNavGraph(nav = nav, session = session)
+}
+
+fun NavHostController.navigateTab(route: String) {
+    if (route in Tabs.routes) {
+        navigate(route) {
+            popUpTo(graph.findStartDestination().id) { saveState = true }
+            launchSingleTop = true
+            restoreState = true
+        }
+    } else {
+        navigate(route) { launchSingleTop = true }
+    }
 }
 
 @Composable

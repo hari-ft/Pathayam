@@ -49,6 +49,7 @@ import com.ftapps.pathayam.ui.common.ScreenScaffold
 import com.ftapps.pathayam.ui.common.SectionTitle
 import com.ftapps.pathayam.ui.common.appContainer
 import com.ftapps.pathayam.ui.main.Routes
+import com.ftapps.pathayam.ui.main.navigateTab
 import com.ftapps.pathayam.ui.theme.BrandGradient
 import com.ftapps.pathayam.util.Formats
 import kotlinx.coroutines.flow.catch
@@ -81,6 +82,7 @@ fun PurchaseDetailScreen(nav: NavHostController, session: SessionState.Ready, id
     val (loaded, purchase) = purchaseState(session.hid, id)
     val scope = rememberCoroutineScope()
     var confirmUndo by remember { mutableStateOf(false) }
+    var undoFailed by remember { mutableStateOf(false) }
     val memberIds = session.members.map { it.uid }.toSet()
     ScreenScaffold(title = purchase?.shopName ?: stringResource(R.string.purchase_title), onBack = { nav.popBackStack() }) { padding ->
         if (purchase == null) {
@@ -106,7 +108,7 @@ fun PurchaseDetailScreen(nav: NavHostController, session: SessionState.Ready, id
                         Text(line.name, fontWeight = FontWeight.SemiBold)
                         Text(
                             "${Formats.quantity(line.quantity, line.unit)} · ${stringResource(if (line.planned) R.string.purchase_planned else R.string.purchase_unplanned)}" +
-                                (line.mrp?.let { " · MRP ${Formats.money(it)}" } ?: ""),
+                                (line.mrp?.let { " · " + stringResource(R.string.mrp_value, Formats.money(it)) } ?: ""),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -120,6 +122,7 @@ fun PurchaseDetailScreen(nav: NavHostController, session: SessionState.Ready, id
                     OutlinedButton(onClick = { confirmUndo = true }, modifier = Modifier.weight(1f)) { Text(stringResource(R.string.purchase_undo)) }
                 }
             }
+            if (undoFailed) item { Text(stringResource(R.string.error_offline), color = MaterialTheme.colorScheme.error) }
         }
     }
     if (confirmUndo && purchase != null) {
@@ -131,8 +134,8 @@ fun PurchaseDetailScreen(nav: NavHostController, session: SessionState.Ready, id
             onConfirm = {
                 confirmUndo = false
                 scope.launch {
-                    PurchaseService(session.hid, session.actor).undo(purchase, allItems)
-                    nav.popBackStack()
+                    val done = runCatching { PurchaseService(session.hid, session.actor).undo(purchase, allItems) }.getOrNull()
+                    if (done == null) undoFailed = true else nav.popBackStack()
                 }
             },
             onDismiss = { confirmUndo = false },
@@ -186,7 +189,7 @@ fun TripSummaryScreen(nav: NavHostController, session: SessionState.Ready, id: S
                 }
             }
             item {
-                Button(onClick = { nav.popBackStack(Routes.BILLS, inclusive = false).let { popped -> if (!popped) nav.navigate(Routes.BILLS) } }, modifier = Modifier.fillMaxWidth()) {
+                Button(onClick = { nav.navigateTab(Routes.BILLS) }, modifier = Modifier.fillMaxWidth()) {
                     Text(stringResource(R.string.summary_done))
                 }
             }

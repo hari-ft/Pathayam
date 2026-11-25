@@ -29,7 +29,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
+import com.ftapps.pathayam.data.model.Item
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -65,13 +67,24 @@ fun ItemEditScreen(nav: NavHostController, session: SessionState.Ready, itemId: 
     val shops by container.store.shops.collectAsStateWithLifecycle()
     val actions = rememberItemActions(session)
     val existing = itemId?.let { id -> items.firstOrNull { it.id == id } }
-    var form by remember(existing?.id) {
-        mutableStateOf(existing?.let(ItemForm::from) ?: ItemForm(name = initialName.orEmpty(), onBuyList = addToList, neededQuantity = if (addToList) 1.0 else 0.0))
+    var form by rememberSaveable(itemId, stateSaver = ItemFormSaver) {
+        mutableStateOf(ItemForm(name = initialName.orEmpty(), onBuyList = addToList, neededQuantity = if (addToList) 1.0 else 0.0))
     }
-    var quantityText by rememberSaveable(existing?.id) { mutableStateOf(existing?.let { Formats.plain(it.quantity) } ?: "0") }
-    var packText by rememberSaveable(existing?.id) { mutableStateOf(existing?.packSize?.let(Formats::plain).orEmpty()) }
-    var thumb by remember { mutableStateOf<ByteArray?>(null) }
-    var thumbChange by remember { mutableStateOf(ThumbChange.KEEP) }
+    var quantityText by rememberSaveable(itemId) { mutableStateOf("0") }
+    var packText by rememberSaveable(itemId) { mutableStateOf("") }
+    var initialized by rememberSaveable(itemId) { mutableStateOf(itemId == null) }
+    var opened by remember(itemId) { mutableStateOf<Item?>(null) }
+    LaunchedEffect(existing) {
+        if (existing != null && opened == null) opened = existing
+        if (!initialized && existing != null) {
+            form = ItemForm.from(existing)
+            quantityText = Formats.plain(existing.quantity)
+            packText = existing.packSize?.let(Formats::plain).orEmpty()
+            initialized = true
+        }
+    }
+    var thumb by rememberSaveable { mutableStateOf<ByteArray?>(null) }
+    var thumbChange by rememberSaveable { mutableStateOf(ThumbChange.KEEP) }
     var photoMenu by remember { mutableStateOf(false) }
     var duplicatePrompt by remember { mutableStateOf(false) }
     var scanLabel by remember { mutableStateOf(false) }
@@ -109,7 +122,7 @@ fun ItemEditScreen(nav: NavHostController, session: SessionState.Ready, itemId: 
             nav.popBackStack()
             nav.navigate(Routes.item(id))
         } else {
-            actions.update(existing, final, thumbChange, thumb)
+            actions.update(opened ?: existing, final, thumbChange, thumb)
             nav.popBackStack()
         }
     }
@@ -273,6 +286,32 @@ fun ItemEditScreen(nav: NavHostController, session: SessionState.Ready, itemId: 
         )
     }
 }
+
+val ItemFormSaver = listSaver<ItemForm, Any?>(
+    save = {
+        listOf(
+            it.name, it.categoryId, it.subcategoryId, it.quantity, it.unit, it.packSize, it.packUnit,
+            it.location, it.notes, it.usualShopId, it.favourite, it.onBuyList, it.neededQuantity,
+        )
+    },
+    restore = {
+        ItemForm(
+            name = it[0] as String,
+            categoryId = it[1] as String,
+            subcategoryId = it[2] as String?,
+            quantity = it[3] as Double,
+            unit = it[4] as String,
+            packSize = it[5] as Double?,
+            packUnit = it[6] as String?,
+            location = it[7] as String?,
+            notes = it[8] as String?,
+            usualShopId = it[9] as String?,
+            favourite = it[10] as Boolean,
+            onBuyList = it[11] as Boolean,
+            neededQuantity = it[12] as Double,
+        )
+    },
+)
 
 @Composable
 fun SwitchRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {

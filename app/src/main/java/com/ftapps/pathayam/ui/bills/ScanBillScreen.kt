@@ -1,7 +1,9 @@
 package com.ftapps.pathayam.ui.bills
 
 import android.net.Uri
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -57,7 +59,19 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-private data class Page(val uri: Uri, val file: File?)
+private data class Page(val uri: Uri, val file: File?) {
+    fun encode(): String = uri.toString() + SEPARATOR + file?.absolutePath.orEmpty()
+
+    companion object {
+        private const val SEPARATOR = "\u0001"
+
+        fun decode(value: String): Page {
+            val uri = value.substringBefore(SEPARATOR)
+            val path = value.substringAfter(SEPARATOR, "")
+            return Page(Uri.parse(uri), path.takeIf { it.isNotEmpty() }?.let(::File))
+        }
+    }
+}
 
 @Composable
 fun ScanBillScreen(nav: NavHostController, session: SessionState.Ready) {
@@ -66,26 +80,26 @@ fun ScanBillScreen(nav: NavHostController, session: SessionState.Ready) {
     val items by container.store.items.collectAsStateWithLifecycle()
     val shops by container.store.shops.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
-    val pages = remember { mutableStateListOf<Page>() }
-    var pending by remember { mutableStateOf<File?>(null) }
+    var saved by rememberSaveable { mutableStateOf(listOf<String>()) }
+    val pages = saved.map(Page::decode)
+    var pending by rememberSaveable { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf(false) }
 
     fun discard() {
         pages.mapNotNull { it.file }.forEach { it.delete() }
-        pages.clear()
+        saved = emptyList()
     }
-    DisposableEffect(Unit) { onDispose { discard() } }
 
-    val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { saved ->
-        val file = pending
+    val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
+        val file = pending?.let(::File)
         pending = null
         if (file != null) {
-            if (saved) pages.add(Page(Captures.uriFor(context, file), file)) else file.delete()
+            if (ok) saved = saved + Page(Captures.uriFor(context, file), file).encode() else file.delete()
         }
     }
     val gallery = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(8)) { uris ->
-        uris.forEach { pages.add(Page(it, null)) }
+        saved = saved + uris.map { Page(it, null).encode() }
     }
 
     fun read() {
@@ -93,8 +107,10 @@ fun ScanBillScreen(nav: NavHostController, session: SessionState.Ready) {
         failed = false
         scope.launch {
             try {
-                val lines = pages.mapIndexed { index, page -> Ocr.lines(context, page.uri, index) }.flatten()
-                withContext(Dispatchers.IO) { discard() }
+                val current = pages
+                val lines = current.mapIndexed { index, page -> Ocr.lines(context, page.uri, index) }.flatten()
+                withContext(Dispatchers.IO) { current.mapNotNull { it.file }.forEach { it.delete() } }
+                saved = emptyList()
                 val rows = BillRows.build(lines)
                 val parsed = withContext(Dispatchers.Default) { BillParser.parse(rows, DraftBuilder.knownShopNames(shops)) }
                 if (parsed.lines.isEmpty()) {
@@ -115,7 +131,8 @@ fun ScanBillScreen(nav: NavHostController, session: SessionState.Ready) {
         }
     }
 
-    ScreenScaffold(title = stringResource(R.string.scan_title), onBack = { nav.popBackStack() }) { padding ->
+    BackHandler { discard(); nav.popBackStack() }
+    ScreenScaffold(title = stringResource(R.string.scan_title), onBack = { discard(); nav.popBackStack() }) { padding ->
         Column(
             Modifier.padding(padding).fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -126,7 +143,7 @@ fun ScanBillScreen(nav: NavHostController, session: SessionState.Ready) {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Button(onClick = {
                     val file = Captures.newFile(context)
-                    pending = file
+                    pending = file.absolutePath
                     camera.launch(Captures.uriFor(context, file))
                 }, enabled = !busy) {
                     Icon(painterResource(R.drawable.ic_camera), contentDescription = null)

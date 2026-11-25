@@ -75,8 +75,11 @@ import kotlinx.coroutines.launch
 fun ManualPurchaseScreen(nav: NavHostController, session: SessionState.Ready) {
     val container = appContainer()
     val items by container.store.items.collectAsStateWithLifecycle()
+    val shops by container.store.shops.collectAsStateWithLifecycle()
     LaunchedEffect(Unit) {
-        container.billDraft.value = DraftBuilder.manual(items.filter { it.onBuyList && it.inCart })
+        if (container.billDraft.value?.source != Purchase.SOURCE_MANUAL) {
+            container.billDraft.value = DraftBuilder.manual(items.filter { it.onBuyList && it.inCart }, shops)
+        }
     }
     ReviewScreen(nav, session)
 }
@@ -107,10 +110,20 @@ fun ReviewScreen(nav: NavHostController, session: SessionState.Ready) {
     val problems = draft.lines.mapNotNull { line -> service.problem(line, byId)?.let { line.key to it } }.toMap()
     val shopMissing = draft.shopId == null && draft.shopName.isBlank()
 
+    var saving by remember { mutableStateOf(false) }
+    var saveError by remember { mutableStateOf(false) }
+
     fun doSave() {
-        val id = service.save(draft, allItems, shops)
+        val id = try {
+            service.save(draft, allItems, shops)
+        } catch (error: IllegalStateException) {
+            saving = false
+            saveError = true
+            return
+        }
         container.billDraft.value = null
-        nav.navigate(Routes.summary(id)) { popUpTo(Routes.REVIEW) { inclusive = true } }
+        val current = nav.currentDestination?.id
+        nav.navigate(Routes.summary(id)) { if (current != null) popUpTo(current) { inclusive = true } }
     }
 
     ScreenScaffold(
@@ -120,13 +133,20 @@ fun ReviewScreen(nav: NavHostController, session: SessionState.Ready) {
             Surface(tonalElevation = 6.dp) {
                 Column(Modifier.fillMaxWidth().padding(16.dp)) {
                     Text(stringResource(R.string.review_lines_total, Formats.money(draft.linesTotal)), style = MaterialTheme.typography.bodyMedium)
+                    if (saveError) Text(stringResource(R.string.review_too_long), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                     Button(
                         onClick = {
+                            saving = true
                             scope.launch {
-                                if (service.duplicateExists(draft)) duplicateWarning = true else doSave()
+                                if (service.duplicateExists(draft)) {
+                                    duplicateWarning = true
+                                    saving = false
+                                } else {
+                                    doSave()
+                                }
                             }
                         },
-                        enabled = problems.isEmpty() && !shopMissing && draft.lines.any { !it.skip },
+                        enabled = !saving && problems.isEmpty() && !shopMissing && draft.lines.any { !it.skip },
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Text(if (problems.isNotEmpty()) stringResource(R.string.review_fix_first, problems.size) else stringResource(R.string.review_save))
@@ -228,7 +248,15 @@ fun ReviewScreen(nav: NavHostController, session: SessionState.Ready) {
             onDismissRequest = { duplicateWarning = false },
             title = { Text(stringResource(R.string.review_duplicate_title)) },
             text = { Text(stringResource(R.string.review_duplicate_body)) },
-            confirmButton = { TextButton(onClick = { duplicateWarning = false; doSave() }) { Text(stringResource(R.string.review_save_anyway)) } },
+            confirmButton = {
+                TextButton(onClick = {
+                    duplicateWarning = false
+                    if (!saving) {
+                        saving = true
+                        doSave()
+                    }
+                }) { Text(stringResource(R.string.review_save_anyway)) }
+            },
             dismissButton = { TextButton(onClick = { duplicateWarning = false }) { Text(stringResource(R.string.action_cancel)) } },
         )
     }

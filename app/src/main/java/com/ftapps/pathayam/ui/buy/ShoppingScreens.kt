@@ -147,7 +147,7 @@ fun ShoppingModeScreen(nav: NavHostController, session: SessionState.Ready) {
 fun ShopsScreen(nav: NavHostController, session: SessionState.Ready) {
     val container = appContainer()
     val shops by container.store.shops.collectAsStateWithLifecycle()
-    val items by container.store.items.collectAsStateWithLifecycle()
+    val items by container.store.allItems.collectAsStateWithLifecycle()
     val actions = rememberListActions(session)
     var editing by remember { mutableStateOf<Shop?>(null) }
     var adding by remember { mutableStateOf(false) }

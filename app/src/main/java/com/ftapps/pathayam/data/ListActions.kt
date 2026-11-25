@@ -1,6 +1,7 @@
 package com.ftapps.pathayam.data
 
 import com.ftapps.pathayam.data.model.Category
+import com.ftapps.pathayam.data.model.FieldChange
 import com.ftapps.pathayam.data.model.Item
 import com.ftapps.pathayam.data.model.ListLine
 import com.ftapps.pathayam.data.model.Shop
@@ -39,40 +40,68 @@ class ListActions(private val hid: String, private val actor: Actor) {
     fun deleteCategory(category: Category, items: List<Item>) {
         if (category.id == Category.OTHER_ID) return
         val affected = items.filter { it.categoryId == category.id }
-        val batch = Fs.db.batch()
-        batch.delete(Fs.categories(hid).document(category.id))
-        affected.take(450).forEach {
-            batch.update(Fs.items(hid).document(it.id), mapOf("categoryId" to Category.OTHER_ID, "subcategoryId" to null, "updated" to FieldValue.serverTimestamp()))
+        moveItems(affected, "delete category", { item ->
+            val changes = mutableListOf(FieldChange("categoryId", category.id, Category.OTHER_ID))
+            if (item.subcategoryId != null) changes += FieldChange("subcategoryId", item.subcategoryId, null)
+            mapOf("categoryId" to Category.OTHER_ID, "subcategoryId" to null) to changes
+        }) { batch ->
+            batch.delete(Fs.categories(hid).document(category.id))
+            ActivityLog.add(batch, hid, actor, ActivityLog.CATEGORY_CHANGED, category.name)
         }
-        ActivityLog.add(batch, hid, actor, ActivityLog.CATEGORY_CHANGED, category.name)
-        commit(batch, "delete category")
         AppLog.i(TAG, "Category deleted, ${affected.size} items moved to Other")
+    }
+
+    private fun moveItems(
+        affected: List<Item>,
+        what: String,
+        change: (Item) -> Pair<Map<String, Any?>, List<FieldChange>>,
+        finish: (WriteBatch) -> Unit,
+    ) {
+        val itemActions = ItemActions(hid, actor)
+        val chunks = affected.chunked(ITEMS_PER_BATCH).ifEmpty { listOf(emptyList()) }
+        chunks.forEachIndexed { index, chunk ->
+            val batch = Fs.db.batch()
+            chunk.forEach { item ->
+                val (fields, changes) = change(item)
+                batch.update(Fs.items(hid).document(item.id), fields + ("updated" to FieldValue.serverTimestamp()))
+                itemActions.history(batch, item.id, ItemActions.HISTORY_EDITED, changes)
+            }
+            if (index == chunks.lastIndex) finish(batch)
+            commit(batch, what)
+        }
     }
 
     private fun subMaps(subs: List<Subcategory>) = subs.map { mapOf("id" to it.id, "name" to it.name) }
 
+    private fun changeSubcategories(categoryId: String, what: String, change: (List<Subcategory>) -> List<Subcategory>) {
+        val ref = Fs.categories(hid).document(categoryId)
+        Fs.db.runTransaction { transaction ->
+            val snapshot = transaction.get(ref)
+            if (snapshot.exists()) transaction.update(ref, "subcategories", subMaps(change(Category.from(snapshot).subcategories)))
+            Unit
+        }.addOnFailureListener { error ->
+            AppLog.e(TAG, "Write failed: $what", error)
+            WriteErrors.report(error)
+        }
+    }
+
     fun addSubcategory(category: Category, name: String) {
-        val subs = category.subcategories + Subcategory("${category.id}_${UUID.randomUUID().toString().take(8)}", name.trim())
-        val batch = Fs.db.batch()
-        batch.update(Fs.categories(hid).document(category.id), "subcategories", subMaps(subs))
-        commit(batch, "add subcategory")
+        val added = Subcategory("${category.id}_${UUID.randomUUID().toString().take(8)}", name.trim())
+        changeSubcategories(category.id, "add subcategory") { current -> current + added }
     }
 
     fun renameSubcategory(category: Category, sub: Subcategory, name: String) {
-        val subs = category.subcategories.map { if (it.id == sub.id) it.copy(name = name.trim()) else it }
-        val batch = Fs.db.batch()
-        batch.update(Fs.categories(hid).document(category.id), "subcategories", subMaps(subs))
-        commit(batch, "rename subcategory")
+        changeSubcategories(category.id, "rename subcategory") { current ->
+            current.map { if (it.id == sub.id) it.copy(name = name.trim()) else it }
+        }
     }
 
     fun deleteSubcategory(category: Category, sub: Subcategory, items: List<Item>) {
-        val subs = category.subcategories.filter { it.id != sub.id }
-        val batch = Fs.db.batch()
-        batch.update(Fs.categories(hid).document(category.id), "subcategories", subMaps(subs))
-        items.filter { it.subcategoryId == sub.id }.take(450).forEach {
-            batch.update(Fs.items(hid).document(it.id), mapOf("subcategoryId" to null, "updated" to FieldValue.serverTimestamp()))
-        }
-        commit(batch, "delete subcategory")
+        changeSubcategories(category.id, "delete subcategory") { current -> current.filter { it.id != sub.id } }
+        val affected = items.filter { it.categoryId == category.id && it.subcategoryId == sub.id }
+        moveItems(affected, "delete subcategory", {
+            mapOf("subcategoryId" to null) to listOf(FieldChange("subcategoryId", sub.id, null))
+        }) { }
     }
 
     fun addShop(name: String, aliases: List<String> = emptyList()): String {
@@ -92,13 +121,13 @@ class ListActions(private val hid: String, private val actor: Actor) {
     }
 
     fun deleteShop(shop: Shop, items: List<Item>) {
-        val batch = Fs.db.batch()
-        batch.delete(Fs.shops(hid).document(shop.id))
-        items.filter { it.usualShopId == shop.id }.take(450).forEach {
-            batch.update(Fs.items(hid).document(it.id), "usualShopId", null)
+        val affected = items.filter { it.usualShopId == shop.id }
+        moveItems(affected, "delete shop", {
+            mapOf("usualShopId" to null) to listOf(FieldChange("usualShopId", shop.id, null))
+        }) { batch ->
+            batch.delete(Fs.shops(hid).document(shop.id))
+            ActivityLog.add(batch, hid, actor, ActivityLog.SHOP_CHANGED, shop.name)
         }
-        ActivityLog.add(batch, hid, actor, ActivityLog.SHOP_CHANGED, shop.name)
-        commit(batch, "delete shop")
     }
 
     fun saveTemplate(id: String?, name: String, lines: List<ListLine>): String = saveList(Fs.templates(hid), id, name, lines)
@@ -128,5 +157,6 @@ class ListActions(private val hid: String, private val actor: Actor) {
 
     private companion object {
         const val TAG = "Lists"
+        const val ITEMS_PER_BATCH = 195
     }
 }

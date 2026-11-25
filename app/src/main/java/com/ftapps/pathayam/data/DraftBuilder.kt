@@ -56,10 +56,17 @@ object DraftBuilder {
         )
     }
 
-    fun manual(cart: List<Item>): BillDraft = BillDraft(
+    fun manual(cart: List<Item>, shops: List<Shop>): BillDraft = manualDraft(cart, usualShop(cart, shops))
+
+    private fun usualShop(cart: List<Item>, shops: List<Shop>): Shop? {
+        val byId = shops.associateBy { it.id }
+        return cart.firstNotNullOfOrNull { item -> item.usualShopId?.let(byId::get) }
+    }
+
+    private fun manualDraft(cart: List<Item>, shop: Shop?): BillDraft = BillDraft(
         source = Purchase.SOURCE_MANUAL,
-        shopId = cart.firstNotNullOfOrNull { it.usualShopId },
-        shopName = "",
+        shopId = shop?.id,
+        shopName = shop?.name.orEmpty(),
         printedShopName = null,
         date = LocalDate.now(),
         total = null,

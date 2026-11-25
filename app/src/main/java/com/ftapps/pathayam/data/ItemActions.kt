@@ -54,17 +54,16 @@ class ItemActions(private val hid: String, private val actor: Actor) {
     private fun itemRef(id: String): DocumentReference = Fs.items(hid).document(id)
 
     fun history(batch: WriteBatch, itemId: String, action: String, changes: List<FieldChange> = emptyList()) {
-        batch.set(
-            Fs.history(hid, itemId).document(),
-            mapOf(
-                "at" to FieldValue.serverTimestamp(),
-                "by" to actor.uid,
-                "byName" to actor.name,
-                "action" to action,
-                "changes" to changes.map { mapOf("field" to it.field, "from" to it.from, "to" to it.to) },
-            ),
-        )
+        batch.set(Fs.history(hid, itemId).document(), historyData(action, changes))
     }
+
+    fun historyData(action: String, changes: List<FieldChange> = emptyList()): Map<String, Any?> = mapOf(
+        "at" to FieldValue.serverTimestamp(),
+        "by" to actor.uid,
+        "byName" to actor.name,
+        "action" to action,
+        "changes" to changes.map { mapOf("field" to it.field, "from" to it.from, "to" to it.to) },
+    )
 
     private fun commit(batch: WriteBatch, what: String) = batch.commitInBackground(TAG, what)
 
@@ -127,7 +126,7 @@ class ItemActions(private val hid: String, private val actor: Actor) {
         if (old.name != form.name.trim()) data["nameKey"] = NameKey.of(form.name)
         track("categoryId", old.categoryId, form.categoryId)
         track("subcategoryId", old.subcategoryId, form.subcategoryId)
-        track("quantity", old.quantity, form.quantity)
+        track("quantity", old.quantity, form.quantity, FieldValue.increment(form.quantity - old.quantity))
         track("unit", old.unit, form.unit)
         track("packSize", old.packSize, form.packSize)
         track("packUnit", old.packUnit, form.packUnit)
@@ -343,11 +342,13 @@ class ItemActions(private val hid: String, private val actor: Actor) {
     }
 
     fun addLinesToBuyList(lines: List<Pair<Item, Double>>) {
-        lines.chunked(150).forEach { chunk ->
+        val grouped = lines.groupBy { it.first.id }.map { (_, entries) -> entries.first().first to entries.sumOf { it.second } }
+        grouped.chunked(150).forEach { chunk ->
             val batch = Fs.db.batch()
             chunk.forEach { (item, quantity) ->
                 val needed = if (item.onBuyList) item.neededQuantity + quantity else quantity
-                batch.update(itemRef(item.id), mapOf("onBuyList" to true, "neededQuantity" to needed, "updated" to FieldValue.serverTimestamp()))
+                val neededValue: Any = if (item.onBuyList) FieldValue.increment(quantity) else quantity
+                batch.update(itemRef(item.id), mapOf("onBuyList" to true, "neededQuantity" to neededValue, "updated" to FieldValue.serverTimestamp()))
                 history(batch, item.id, HISTORY_BUY_ADDED, listOf(FieldChange("neededQuantity", Units.format(item.neededQuantity), Units.format(needed))))
             }
             ActivityLog.add(batch, hid, actor, ActivityLog.BUY_ADDED, chunk.joinToString { it.first.name }.take(180))
