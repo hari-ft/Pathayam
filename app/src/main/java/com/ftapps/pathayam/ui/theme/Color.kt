@@ -1,0 +1,25 @@
+package com.ftapps.pathayam.ui.theme
+
+import androidx.compose.ui.graphics.Color
+
+internal val Green10 = Color(0xFF002110)
+internal val Green20 = Color(0xFF0A3920)
+internal val Green30 = Color(0xFF1F5130)
+internal val Green40 = Color(0xFF2E6B3F)
+internal val Green80 = Color(0xFF94D5A2)
+internal val Green90 = Color(0xFFB0F1BC)
+internal val Paddy10 = Color(0xFF261A00)
+internal val Paddy20 = Color(0xFF402D00)
+internal val Paddy30 = Color(0xFF5C4200)
+internal val Paddy40 = Color(0xFF7A5900)
+internal val Paddy80 = Color(0xFFF1C048)
+internal val Paddy90 = Color(0xFFFFDF9C)
+internal val Neutral6 = Color(0xFF111411)
+internal val Neutral10 = Color(0xFF191D19)
+internal val Neutral90 = Color(0xFFE1E3DE)
+internal val Neutral98 = Color(0xFFFBFDF7)
+internal val NeutralVariant30 = Color(0xFF414941)
+internal val NeutralVariant80 = Color(0xFFC0C9BE)
+internal val NeutralVariant90 = Color(0xFFDCE5D9)
+internal val ErrorLight = Color(0xFFBA1A1A)
+internal val ErrorDark = Color(0xFFFFB4AB)
