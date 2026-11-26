@@ -6,7 +6,9 @@ import com.ftapps.pathayam.data.model.UserProfile
 import com.ftapps.pathayam.log.AppLog
 import com.google.firebase.firestore.FirebaseFirestoreException
 import com.google.firebase.firestore.Source
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.tasks.await
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
 class AccountService(
@@ -15,15 +17,17 @@ class AccountService(
     private val households: HouseholdRepository,
     private val prefs: AppPrefs,
 ) {
-    suspend fun updateMemberNames(profile: UserProfile, newName: String) {
+    fun updateMemberNames(profile: UserProfile, newName: String) {
         for (hid in profile.householdIds) {
-            runCatching {
-                Fs.members(hid).document(profile.uid).update(mapOf("displayName" to newName.trim())).await()
-            }.onFailure { AppLog.w(TAG, "Could not update member name", it) }
+            Fs.members(hid).document(profile.uid).update(mapOf("displayName" to newName.trim()))
+                .addOnFailureListener { error ->
+                    AppLog.w(TAG, "Could not update member name", error)
+                    WriteErrors.report(error)
+                }
         }
     }
 
-    suspend fun deleteAccount(profile: UserProfile) {
+    suspend fun deleteAccount(profile: UserProfile) = withContext(NonCancellable) {
         val actor = Actor(profile.uid, profile.name)
         for (hid in profile.householdIds) {
             val household = householdToLeave(hid) ?: continue
@@ -31,7 +35,8 @@ class AccountService(
         }
         profiles.delete(profile.uid)
         prefs.clearForSignOut()
-        auth.deleteAuthUser()
+        runCatching { auth.deleteAuthUser() }
+            .onFailure { AppLog.e(TAG, "Sign-in account could not be deleted, signing out instead: ${it.javaClass.simpleName}") }
         auth.signOut()
         AppLog.i(TAG, "Account and memberships removed")
     }

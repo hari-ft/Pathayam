@@ -17,7 +17,8 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.retryWhen
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
@@ -40,9 +41,10 @@ class HouseholdStore(session: SessionManager, private val scope: CoroutineScope)
             } else {
                 query(current).snapshotsFlow()
                     .map<QuerySnapshot, QuerySnapshot?> { it }
-                    .catch { error ->
-                        AppLog.w(TAG, "Listener failed", error)
-                        emit(null)
+                    .retryWhen { error, attempt ->
+                        AppLog.w(TAG, "Listener failed, retrying", error)
+                        delay(minOf(RETRY_MAX_MS, RETRY_BASE_MS * (attempt + 1)))
+                        true
                     }
             }
         }
@@ -97,5 +99,7 @@ class HouseholdStore(session: SessionManager, private val scope: CoroutineScope)
     private companion object {
         const val TAG = "HouseholdStore"
         const val STOP_TIMEOUT = 15_000L
+        const val RETRY_BASE_MS = 2_000L
+        const val RETRY_MAX_MS = 30_000L
     }
 }

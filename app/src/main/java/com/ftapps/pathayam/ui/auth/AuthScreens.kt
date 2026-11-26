@@ -3,6 +3,10 @@ package com.ftapps.pathayam.ui.auth
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -78,39 +82,48 @@ fun AuthFlow() {
 private fun WelcomeScreen(vm: AuthViewModel, onSignUp: () -> Unit, onSignIn: () -> Unit) {
     val ui by vm.ui.collectAsStateWithLifecycle()
     val context = LocalContext.current
-    Box(Modifier.fillMaxSize().systemBarsPadding()) {
-        Column(
-            modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(28.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
+    CenteredScrollColumn {
+        Image(painterResource(R.drawable.brand_mark), contentDescription = null, modifier = Modifier.size(120.dp))
+        Text(
+            stringResource(R.string.welcome_title),
+            style = MaterialTheme.typography.headlineMedium,
+            fontWeight = FontWeight.Bold,
+            textAlign = TextAlign.Center,
+        )
+        Text(
+            stringResource(R.string.welcome_body),
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+        )
+        Box(Modifier.height(12.dp))
+        Button(
+            onClick = { vm.google(context, onNeedsPassword = onSignIn) },
+            enabled = !ui.busy,
+            modifier = Modifier.fillMaxWidth().height(52.dp),
         ) {
-            Image(painterResource(R.drawable.brand_mark), contentDescription = null, modifier = Modifier.size(120.dp))
-            Text(
-                stringResource(R.string.welcome_title),
-                style = MaterialTheme.typography.headlineMedium,
-                fontWeight = FontWeight.Bold,
-                textAlign = TextAlign.Center,
+            if (ui.busy) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+            else Text(stringResource(R.string.auth_continue_google))
+        }
+        OutlinedButton(onClick = onSignUp, enabled = !ui.busy, modifier = Modifier.fillMaxWidth().height(52.dp)) {
+            Text(stringResource(R.string.auth_sign_up_email))
+        }
+        TextButton(onClick = onSignIn, enabled = !ui.busy) { Text(stringResource(R.string.auth_have_account)) }
+        ui.error?.let { ErrorCard(stringResource(it)) }
+    }
+}
+
+@Composable
+private fun CenteredScrollColumn(content: @Composable ColumnScope.() -> Unit) {
+    BoxWithConstraints(Modifier.fillMaxSize().systemBarsPadding()) {
+        val viewportHeight = maxHeight
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+            Column(
+                modifier = Modifier.fillMaxWidth().heightIn(min = viewportHeight).padding(28.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
+                content = content,
             )
-            Text(
-                stringResource(R.string.welcome_body),
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center,
-            )
-            Box(Modifier.height(12.dp))
-            Button(
-                onClick = { vm.google(context, onNeedsPassword = onSignIn) },
-                enabled = !ui.busy,
-                modifier = Modifier.fillMaxWidth().height(52.dp),
-            ) {
-                if (ui.busy) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
-                else Text(stringResource(R.string.auth_continue_google))
-            }
-            OutlinedButton(onClick = onSignUp, enabled = !ui.busy, modifier = Modifier.fillMaxWidth().height(52.dp)) {
-                Text(stringResource(R.string.auth_sign_up_email))
-            }
-            TextButton(onClick = onSignIn, enabled = !ui.busy) { Text(stringResource(R.string.auth_have_account)) }
-            ui.error?.let { ErrorCard(stringResource(it)) }
         }
     }
 }
@@ -180,7 +193,7 @@ fun PasswordField(value: String, onChange: (String) -> Unit, label: String, erro
 private fun AuthForm(title: String, onBack: () -> Unit, content: @Composable () -> Unit) {
     ScreenScaffold(title = title, onBack = onBack) { padding ->
         Column(
-            modifier = Modifier.padding(padding).fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(20.dp),
+            modifier = Modifier.padding(padding).consumeWindowInsets(padding).fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) { content() }
     }
@@ -256,12 +269,8 @@ private fun ResetScreen(vm: AuthViewModel, onBack: () -> Unit) {
 fun VerifyEmailScreen(email: String) {
     val vm = appViewModel { AuthViewModel(it.auth) }
     val ui by vm.ui.collectAsStateWithLifecycle()
-    LaunchedEffect(Unit) { vm.startCooldown() }
-    Column(
-        modifier = Modifier.fillMaxSize().systemBarsPadding().verticalScroll(rememberScrollState()).padding(28.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
-    ) {
+    LaunchedEffect(email) { vm.startInitialCooldown(email) }
+    CenteredScrollColumn {
         Icon(Icons.Default.Email, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(72.dp))
         Text(stringResource(R.string.verify_title), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
         Text(stringResource(R.string.verify_body, email), textAlign = TextAlign.Center)

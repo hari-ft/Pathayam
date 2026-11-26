@@ -8,7 +8,13 @@ import com.ftapps.pathayam.R
 import com.ftapps.pathayam.data.auth.AuthError
 import com.ftapps.pathayam.data.auth.AuthException
 import com.ftapps.pathayam.data.auth.AuthRepository
+import com.ftapps.pathayam.data.auth.AuthState
+import com.ftapps.pathayam.ui.gate.ExternalActivityGuard
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -42,6 +48,21 @@ class AuthViewModel(private val auth: AuthRepository) : ViewModel() {
     private val _ui = MutableStateFlow(AuthUiState())
     val ui: StateFlow<AuthUiState> = _ui.asStateFlow()
     val pendingLink = auth.pendingLink
+    private var cooldownJob: Job? = null
+    private var cooldownEmail: String? = null
+
+    init {
+        viewModelScope.launch {
+            auth.state.map(::authKey).distinctUntilChanged().drop(1).collect { clearMessages() }
+        }
+    }
+
+    private fun authKey(state: AuthState): String = when (state) {
+        AuthState.Loading -> "loading"
+        AuthState.SignedOut -> "signed_out"
+        is AuthState.NeedsVerification -> "verify:" + state.email.hashCode()
+        is AuthState.SignedIn -> "in:" + state.uid
+    }
 
     fun clearMessages() = _ui.update { it.copy(error = null, info = null) }
 
@@ -64,6 +85,7 @@ class AuthViewModel(private val auth: AuthRepository) : ViewModel() {
         _ui.update { it.copy(busy = true, error = null) }
         viewModelScope.launch {
             try {
+                ExternalActivityGuard.markLaunching()
                 auth.signInWithGoogle(activityContext)
                 _ui.update { it.copy(busy = false) }
             } catch (error: AuthException) {
@@ -85,12 +107,19 @@ class AuthViewModel(private val auth: AuthRepository) : ViewModel() {
         if (_ui.value.resendWait > 0) return
         run(onSuccess = {
             _ui.update { it.copy(info = R.string.verify_resent) }
-            startCooldown()
+            restartCooldown()
         }) { auth.resendVerification() }
     }
 
-    fun startCooldown() {
-        viewModelScope.launch {
+    fun startInitialCooldown(email: String) {
+        if (cooldownEmail == email) return
+        cooldownEmail = email
+        restartCooldown()
+    }
+
+    private fun restartCooldown() {
+        cooldownJob?.cancel()
+        cooldownJob = viewModelScope.launch {
             for (seconds in RESEND_WAIT downTo 0) {
                 _ui.update { it.copy(resendWait = seconds) }
                 if (seconds > 0) delay(1_000)
