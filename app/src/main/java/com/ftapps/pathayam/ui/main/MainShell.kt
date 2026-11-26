@@ -42,11 +42,18 @@ import com.ftapps.pathayam.work.CleanupService
 import androidx.compose.ui.platform.LocalContext
 import kotlinx.coroutines.delay
 import android.Manifest
+import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.core.content.ContextCompat
+import androidx.core.content.edit
+import androidx.lifecycle.Lifecycle
+import com.ftapps.pathayam.work.ReminderWorker
 
 object Tabs {
     data class Tab(val route: String, val label: Int, val icon: Int)
@@ -68,7 +75,7 @@ fun MainShell(session: SessionState.Ready) {
     val shared by container.pendingShareText.collectAsStateWithLifecycle()
     val pendingRoute by container.pendingRoute.collectAsStateWithLifecycle()
     LaunchedEffect(shared) {
-        if (shared != null) nav.navigate(Routes.BULK) { launchSingleTop = true }
+        if (shared != null) nav.navigateSingle(Routes.BULK)
     }
     LaunchedEffect(pendingRoute) {
         pendingRoute?.let { route ->
@@ -77,14 +84,7 @@ fun MainShell(session: SessionState.Ready) {
         }
     }
     val context = LocalContext.current
-    val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
-    LaunchedEffect(Unit) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-        ) {
-            notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
-        }
-    }
+    NotificationPermissionAsk()
     LaunchedEffect(session.hid) {
         CleanupService.runIfDue(context.applicationContext, session.hid, session.household.recycleBinDays)
     }
@@ -99,6 +99,47 @@ fun MainShell(session: SessionState.Ready) {
     MainNavGraph(nav = nav, session = session)
 }
 
+private const val SHELL_PREFS = "shell_prefs"
+private const val KEY_NOTIFICATION_ASKED = "notification_permission_asked"
+
+@Composable
+private fun NotificationPermissionAsk() {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
+    val context = LocalContext.current
+    val shellPrefs = remember { context.applicationContext.getSharedPreferences(SHELL_PREFS, Context.MODE_PRIVATE) }
+    var showExplanation by rememberSaveable { mutableStateOf(false) }
+    val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) ReminderWorker.runNow(context.applicationContext)
+    }
+    LaunchedEffect(Unit) {
+        val granted = ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+        if (!granted && !shellPrefs.getBoolean(KEY_NOTIFICATION_ASKED, false)) {
+            delay(800)
+            showExplanation = true
+        }
+    }
+    if (showExplanation) {
+        val markAsked = {
+            showExplanation = false
+            shellPrefs.edit { putBoolean(KEY_NOTIFICATION_ASKED, true) }
+        }
+        AlertDialog(
+            onDismissRequest = markAsked,
+            title = { Text(stringResource(R.string.notification_ask_title)) },
+            text = { Text(stringResource(R.string.notification_ask_body)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    markAsked()
+                    permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                }) { Text(stringResource(R.string.notification_ask_allow)) }
+            },
+            dismissButton = {
+                TextButton(onClick = markAsked) { Text(stringResource(R.string.notification_ask_later)) }
+            },
+        )
+    }
+}
+
 fun NavHostController.navigateTab(route: String) {
     if (route in Tabs.routes) {
         navigate(route) {
@@ -107,8 +148,30 @@ fun NavHostController.navigateTab(route: String) {
             restoreState = true
         }
     } else {
-        navigate(route) { launchSingleTop = true }
+        navigateSingle(route)
     }
+}
+
+fun NavHostController.navigateTabRoot(route: String) {
+    if (route !in Tabs.routes) {
+        navigateSingle(route)
+        return
+    }
+    clearBackStack(route)
+    navigate(route) {
+        popUpTo(graph.findStartDestination().id) { saveState = false }
+        launchSingleTop = true
+        restoreState = false
+    }
+}
+
+fun NavHostController.navigateSingle(route: String) {
+    navigate(route) { launchSingleTop = true }
+}
+
+fun NavHostController.popBackSafely(): Boolean {
+    val resumed = currentBackStackEntry?.lifecycle?.currentState == Lifecycle.State.RESUMED
+    return resumed && popBackStack()
 }
 
 @Composable
@@ -119,13 +182,7 @@ fun BottomTabs(nav: NavHostController) {
         Tabs.all.forEach { tab ->
             NavigationBarItem(
                 selected = current == tab.route,
-                onClick = {
-                    nav.navigate(tab.route) {
-                        popUpTo(nav.graph.findStartDestination().id) { saveState = true }
-                        launchSingleTop = true
-                        restoreState = true
-                    }
-                },
+                onClick = { nav.navigateTab(tab.route) },
                 icon = { Icon(painterResource(tab.icon), contentDescription = null) },
                 label = { Text(stringResource(tab.label)) },
                 colors = NavigationBarItemDefaults.colors(indicatorColor = MaterialTheme.colorScheme.primaryContainer),

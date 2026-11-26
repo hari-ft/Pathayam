@@ -29,7 +29,7 @@ import com.ftapps.pathayam.ui.settings.SettingsScreen
 
 @Composable
 fun MainNavGraph(nav: NavHostController, session: SessionState.Ready) {
-    val back: () -> Unit = { nav.popBackStack() }
+    val back: () -> Unit = { nav.popBackSafely() }
     NavHost(navController = nav, startDestination = Routes.HOME) {
         composable(Routes.HOME) { HomeScreen(nav, session) }
         composable(Routes.ITEMS) { ItemsScreen(nav, session) }
@@ -68,7 +68,7 @@ fun MainNavGraph(nav: NavHostController, session: SessionState.Ready) {
         composable(Routes.DISH, listOf(navArgument("id") { type = NavType.StringType })) {
             ListEditScreen(nav, session, it.arguments?.getString("id").orEmpty(), dish = true)
         }
-        composable(Routes.HOUSEHOLD) { HouseholdScreen(onBack = back, onOpenBackup = { nav.navigate(Routes.BACKUP) }) }
+        composable(Routes.HOUSEHOLD) { HouseholdScreen(onBack = back, onOpenBackup = { nav.navigateSingle(Routes.BACKUP) }) }
         composable(Routes.HOUSEHOLD_ADD) { HouseholdSetupScreen(onBack = back, onDone = back) }
         composable(Routes.PROFILE) { ProfileScreen(session.profile, onBack = back) }
         composable(Routes.SETTINGS) { SettingsScreen(nav, session) }

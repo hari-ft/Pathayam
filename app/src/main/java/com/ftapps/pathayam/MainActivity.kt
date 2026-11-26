@@ -12,7 +12,7 @@ class MainActivity : FragmentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        handleIntent(intent)
+        if (savedInstanceState == null) handleIntent(intent)
         setContent {
             PathayamTheme {
                 RootScreen()
@@ -22,19 +22,24 @@ class MainActivity : FragmentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        setIntent(intent)
         handleIntent(intent)
     }
 
     private fun handleIntent(intent: Intent?) {
         intent ?: return
+        if (intent.getBooleanExtra(EXTRA_CONSUMED, false)) return
+        if (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return
         val container = (application as PathayamApp).container
         if (intent.action == Intent.ACTION_SEND && intent.type?.startsWith("text/") == true) {
             intent.getStringExtra(Intent.EXTRA_TEXT)?.takeIf { it.isNotBlank() }?.let { container.pendingShareText.value = it }
         }
         intent.getStringExtra(EXTRA_ROUTE)?.let { container.pendingRoute.value = it }
+        intent.putExtra(EXTRA_CONSUMED, true)
     }
 
     companion object {
         const val EXTRA_ROUTE = "route"
+        private const val EXTRA_CONSUMED = "com.ftapps.pathayam.intent_consumed"
     }
 }
