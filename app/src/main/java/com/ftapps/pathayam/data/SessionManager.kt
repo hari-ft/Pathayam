@@ -133,25 +133,39 @@ class SessionManager(
         }
         .stateIn(scope, SharingStarted.Eagerly, emptyList())
 
-    private suspend fun summary(uid: String?, hid: String): HouseholdSummary? = try {
-        val doc = Fs.household(hid).get().await()
-        if (doc.exists()) Household.from(doc).let { HouseholdSummary(it.id, it.name, it.ownerId == uid) } else null
-    } catch (error: FirebaseFirestoreException) {
-        if (error.isPermissionDenied() && uid != null) pruneIfStale(uid, hid)
-        null
-    } catch (error: CancellationException) {
-        throw error
-    } catch (error: Exception) {
-        AppLog.w(TAG, "Could not load a household summary", error)
-        null
+    private suspend fun summary(uid: String?, hid: String): HouseholdSummary? {
+        repeat(SUMMARY_ATTEMPTS) { attempt ->
+            try {
+                val doc = Fs.household(hid).get().await()
+                return if (doc.exists()) Household.from(doc).let { HouseholdSummary(it.id, it.name, it.ownerId == uid) } else null
+            } catch (error: FirebaseFirestoreException) {
+                if (!error.isPermissionDenied()) {
+                    AppLog.w(TAG, "Could not load a household summary", error)
+                    return null
+                }
+                if (attempt == SUMMARY_ATTEMPTS - 1) {
+                    if (uid != null) pruneIfStale(uid, hid)
+                    return null
+                }
+                delay(HOUSEHOLD_RETRY_BASE_MS * (attempt + 1))
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                AppLog.w(TAG, "Could not load a household summary", error)
+                return null
+            }
+        }
+        return null
     }
 
     private suspend fun pruneIfStale(uid: String, hid: String) {
-        val committedIds = try {
-            Fs.user(uid).get(Source.SERVER).await().strList("householdIds")
+        val userDoc = try {
+            Fs.user(uid).get(Source.SERVER).await()
         } catch (error: FirebaseFirestoreException) {
             return
         }
+        if (userDoc.metadata.hasPendingWrites()) return
+        val committedIds = userDoc.strList("householdIds")
         if (hid !in committedIds) return
         val denied = try {
             Fs.household(hid).get(Source.SERVER).await()
@@ -182,5 +196,6 @@ class SessionManager(
         const val PROFILE_RETRY_MAX_MS = 30_000L
         const val HOUSEHOLD_RETRIES = 5L
         const val HOUSEHOLD_RETRY_BASE_MS = 1_000L
+        const val SUMMARY_ATTEMPTS = 5
     }
 }
