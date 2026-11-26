@@ -131,6 +131,17 @@ describe('household data: items, history, comments, activity, thumbs', () => {
     await assertFails(setDoc(commentRef(eveDb, 'c7'), { by: 'eve', text: 'Stranger' }));
   });
 
+  it('any member may delete others comments only on a soft deleted item', async () => {
+    await seedItem();
+    const commentRef = (db, id) => doc(db, 'households', HID, 'items', 'i1', 'comments', id);
+    await setDoc(commentRef(aliceDb, 'c1'), { by: 'alice', text: 'Owner note' });
+    await assertFails(deleteDoc(commentRef(bobDb, 'c1')));
+    await updateDoc(itemRef(aliceDb), { deletedAt: Timestamp.now() });
+    await assertSucceeds(deleteDoc(commentRef(bobDb, 'c1')));
+    await setDoc(commentRef(aliceDb, 'c2'), { by: 'alice', text: 'Another' });
+    await assertFails(deleteDoc(commentRef(eveDb, 'c2')));
+  });
+
   it('activity create requires by equal to the writer and cannot be updated', async () => {
     const actRef = (db, id) => doc(db, 'households', HID, 'activity', id);
     await assertSucceeds(setDoc(actRef(bobDb, 'a1'), { by: 'bob', at: serverTimestamp(), action: 'add', target: 'i1' }));

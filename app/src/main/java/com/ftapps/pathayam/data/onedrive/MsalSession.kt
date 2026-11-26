@@ -3,6 +3,7 @@ package com.ftapps.pathayam.data.onedrive
 import android.app.Activity
 import android.content.Context
 import com.ftapps.pathayam.R
+import com.ftapps.pathayam.ui.gate.ExternalActivityGuard
 import com.ftapps.pathayam.log.AppLog
 import com.microsoft.identity.client.AcquireTokenSilentParameters
 import com.microsoft.identity.client.AuthenticationCallback
@@ -77,6 +78,7 @@ internal class MsalSession(context: Context) {
                 .withPrompt(if (existing == null) Prompt.SELECT_ACCOUNT else Prompt.LOGIN)
                 .withCallback(callback)
                 .build()
+            ExternalActivityGuard.markLaunching()
             if (existing == null) app.signIn(parameters) else app.signInAgain(parameters)
         }
         AppLog.i(TAG, "Microsoft account connected")

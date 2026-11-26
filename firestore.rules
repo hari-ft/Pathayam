@@ -220,7 +220,11 @@ service cloud.firestore {
             && resource.data.by == me()
             && request.resource.data.by == me()
             && isNonEmptyString(request.resource.data.text, 2000);
-          allow delete: if isMember(hid) && (resource.data.by == me() || isOwner(hid));
+          allow delete: if isMember(hid) && (
+            resource.data.by == me()
+            || isOwner(hid)
+            || get(/databases/$(database)/documents/households/$(hid)/items/$(itemId)).data.get('deletedAt', null) != null
+          );
         }
       }
 

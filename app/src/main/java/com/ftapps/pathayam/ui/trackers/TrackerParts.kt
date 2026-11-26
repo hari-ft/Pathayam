@@ -41,9 +41,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.ftapps.pathayam.R
 import com.ftapps.pathayam.domain.reminders.DueStatus
-import com.ftapps.pathayam.ui.theme.ChartCoral
-import com.ftapps.pathayam.ui.theme.ChartEmerald
-import com.ftapps.pathayam.ui.theme.ChartSaffron
+import com.ftapps.pathayam.ui.theme.ToneTextColors
 import com.ftapps.pathayam.util.Formats
 import java.time.Instant
 import java.time.LocalDate
@@ -71,9 +69,9 @@ fun TrackerTone.needsAttention(): Boolean = this == TrackerTone.OVERDUE || this 
 
 @Composable
 fun TrackerTone.color(): Color = when (this) {
-    TrackerTone.OK -> ChartEmerald
-    TrackerTone.SOON -> ChartSaffron
-    TrackerTone.DUE -> ChartCoral
+    TrackerTone.OK -> ToneTextColors.ok
+    TrackerTone.SOON -> ToneTextColors.soon
+    TrackerTone.DUE -> ToneTextColors.due
     TrackerTone.OVERDUE -> MaterialTheme.colorScheme.error
     TrackerTone.NEUTRAL -> MaterialTheme.colorScheme.onSurfaceVariant
 }
