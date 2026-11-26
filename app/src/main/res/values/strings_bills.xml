@@ -99,4 +99,12 @@
         <item quantity="one">%d item</item>
         <item quantity="other">%d items</item>
     </plurals>
+    <plurals name="purchase_view_bill">
+        <item quantity="one">View bill photo</item>
+        <item quantity="other">View bill photos (%d)</item>
+    </plurals>
+    <string name="purchase_bill_removed">The bill photo was removed after the household\'s keep period.</string>
+    <string name="bill_image_title">Bill photo</string>
+    <string name="bill_image_page">Page %d</string>
+    <string name="bill_image_missing">This bill photo is not available. It may not have synced yet, or it was removed.</string>
 </resources>

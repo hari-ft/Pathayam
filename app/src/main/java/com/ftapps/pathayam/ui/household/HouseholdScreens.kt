@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -29,6 +30,7 @@ import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Star
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -67,6 +69,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ftapps.pathayam.R
 import com.ftapps.pathayam.data.SessionState
+import com.ftapps.pathayam.data.model.Household
 import com.ftapps.pathayam.data.model.Member
 import com.ftapps.pathayam.ui.auth.ErrorCard
 import com.ftapps.pathayam.ui.common.ConfirmDialog
@@ -74,6 +77,7 @@ import com.ftapps.pathayam.ui.common.ScreenScaffold
 import com.ftapps.pathayam.ui.common.SectionTitle
 import com.ftapps.pathayam.ui.common.TextInputDialog
 import com.ftapps.pathayam.ui.common.appViewModel
+import com.ftapps.pathayam.ui.settings.ChoiceRow
 import com.ftapps.pathayam.util.Formats
 import com.ftapps.pathayam.util.Qr
 
@@ -167,6 +171,7 @@ fun HouseholdScreen(onBack: () -> Unit, onOpenBackup: () -> Unit) {
     var renaming by remember { mutableStateOf(false) }
     var budgetEdit by remember { mutableStateOf(false) }
     var binEdit by remember { mutableStateOf(false) }
+    var billMonthsEdit by remember { mutableStateOf(false) }
     val qr = remember(s.household.inviteCode) { Qr.bitmap(Qr.payload(s.household.inviteCode)).asImageBitmap() }
 
     BackHandler(enabled = ui.busy) {}
@@ -233,6 +238,11 @@ fun HouseholdScreen(onBack: () -> Unit, onOpenBackup: () -> Unit) {
                 pluralStringResource(R.plurals.log_retention_days, s.household.recycleBinDays, s.household.recycleBinDays),
                 s.isOwner,
             ) { binEdit = true }
+            SettingRow(
+                stringResource(R.string.household_bill_months),
+                billMonthsLabel(s.household.billImageMonths),
+                s.isOwner,
+            ) { billMonthsEdit = true }
             if (s.isOwner) {
                 ListItem(
                     headlineContent = { Text(stringResource(R.string.backup_title)) },
@@ -336,6 +346,29 @@ fun HouseholdScreen(onBack: () -> Unit, onOpenBackup: () -> Unit) {
             onDismiss = { budgetEdit = false },
         )
     }
+    if (billMonthsEdit) {
+        AlertDialog(
+            onDismissRequest = { billMonthsEdit = false },
+            title = { Text(stringResource(R.string.household_bill_months)) },
+            text = {
+                Column(Modifier.selectableGroup()) {
+                    Text(
+                        stringResource(R.string.household_bill_months_body),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Household.BILL_MONTH_OPTIONS.forEach { months ->
+                        ChoiceRow(
+                            label = billMonthsLabel(months),
+                            selected = s.household.billImageMonths == months,
+                            onSelect = { billMonthsEdit = false; vm.setBillImageMonths(months) },
+                        )
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { billMonthsEdit = false }) { Text(stringResource(R.string.action_cancel)) } },
+        )
+    }
     if (binEdit) {
         TextInputDialog(
             title = stringResource(R.string.household_bin_days),
@@ -347,6 +380,11 @@ fun HouseholdScreen(onBack: () -> Unit, onOpenBackup: () -> Unit) {
         )
     }
 }
+
+@Composable
+private fun billMonthsLabel(months: Int): String =
+    if (months == Household.BILL_MONTHS_FOREVER) stringResource(R.string.household_bill_forever)
+    else pluralStringResource(R.plurals.household_bill_months_value, months, months)
 
 @Composable
 private fun MemberRow(member: Member, isOwner: Boolean, isMe: Boolean, canManage: Boolean, onRemove: () -> Unit, onMakeOwner: () -> Unit) {

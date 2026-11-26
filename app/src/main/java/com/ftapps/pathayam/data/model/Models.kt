@@ -48,9 +48,13 @@ data class Household(
     val inviteCode: String,
     val monthlyBudget: Double,
     val recycleBinDays: Int,
+    val billImageMonths: Int = DEFAULT_BILL_MONTHS,
 ) {
     companion object {
         const val DEFAULT_BIN_DAYS = 30
+        const val DEFAULT_BILL_MONTHS = 12
+        const val BILL_MONTHS_FOREVER = 0
+        val BILL_MONTH_OPTIONS = listOf(3, 6, 12, 24, BILL_MONTHS_FOREVER)
 
         fun from(doc: DocumentSnapshot): Household = Household(
             id = doc.id,
@@ -59,6 +63,7 @@ data class Household(
             inviteCode = doc.strOr("inviteCode"),
             monthlyBudget = doc.dblOr("monthlyBudget"),
             recycleBinDays = (doc.lng("recycleBinDays") ?: DEFAULT_BIN_DAYS.toLong()).toInt(),
+            billImageMonths = (doc.lng("billImageMonths") ?: DEFAULT_BILL_MONTHS.toLong()).toInt(),
         )
     }
 }
@@ -317,6 +322,9 @@ data class Purchase(
     val missed: List<MissedItem>,
     val at: Instant?,
     val pendingWrites: Boolean,
+    val billPages: Int = 0,
+    val billBytes: Long = 0,
+    val billRemoved: Boolean = false,
 ) {
     companion object {
         const val SOURCE_BILL = "bill"
@@ -339,6 +347,9 @@ data class Purchase(
             },
             at = doc.instant("at"),
             pendingWrites = doc.metadata.hasPendingWrites(),
+            billPages = (doc.lng("billPages") ?: 0L).toInt().coerceIn(0, 8),
+            billBytes = doc.lng("billBytes") ?: 0L,
+            billRemoved = doc.getBoolean("billRemoved") == true,
         )
     }
 }

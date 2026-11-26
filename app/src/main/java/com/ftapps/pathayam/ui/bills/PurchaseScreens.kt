@@ -1,6 +1,36 @@
 package com.ftapps.pathayam.ui.bills
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
+import com.ftapps.pathayam.data.blobBytes
+import com.ftapps.pathayam.log.AppLog
+import com.ftapps.pathayam.util.BillImages
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.tasks.await
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.Column
@@ -103,6 +133,23 @@ fun PurchaseDetailScreen(nav: NavHostController, session: SessionState.Ready, id
                     }
                 }
             }
+            if (purchase.billPages > 0 && !purchase.billRemoved) {
+                item {
+                    OutlinedButton(onClick = { nav.navigate(Routes.billImages(purchase.id)) { launchSingleTop = true } }, modifier = Modifier.fillMaxWidth()) {
+                        Icon(painterResource(R.drawable.ic_camera), contentDescription = null)
+                        Spacer(Modifier.width(8.dp))
+                        Text(pluralStringResource(R.plurals.purchase_view_bill, purchase.billPages, purchase.billPages))
+                    }
+                }
+            } else if (purchase.billRemoved) {
+                item {
+                    Text(
+                        stringResource(R.string.purchase_bill_removed),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
             items(purchase.lines) { line ->
                 Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
@@ -153,6 +200,108 @@ fun PurchaseDetailScreen(nav: NavHostController, session: SessionState.Ready, id
         )
     }
 }
+
+private sealed interface BillPageState {
+    data object Loading : BillPageState
+    data object Missing : BillPageState
+    data class Ready(val image: ImageBitmap) : BillPageState
+}
+
+@Composable
+fun BillImageScreen(nav: NavHostController, session: SessionState.Ready, id: String) {
+    val (loaded, purchase) = purchaseState(session.hid, id)
+    val pageCount = purchase?.billPages ?: 0
+    var page by rememberSaveable(id) { mutableIntStateOf(0) }
+    val current = page.coerceIn(0, (pageCount - 1).coerceAtLeast(0))
+    val state by produceState<BillPageState>(BillPageState.Loading, session.hid, id, current, pageCount) {
+        value = BillPageState.Loading
+        if (pageCount == 0) {
+            value = BillPageState.Missing
+            return@produceState
+        }
+        val bytes = withTimeoutOrNull(LOAD_TIMEOUT_MS) {
+            runCatching { Fs.billImages(session.hid).document(PurchaseService.billImageId(id, current)).get().await().blobBytes("data") }
+                .onFailure { AppLog.w("BillImage", "Bill photo could not be loaded", it) }
+                .getOrNull()
+        }
+        val bitmap = bytes?.let { withContext(Dispatchers.Default) { BillImages.decode(it) } }
+        value = bitmap?.let { BillPageState.Ready(it.asImageBitmap()) } ?: BillPageState.Missing
+    }
+    ScreenScaffold(title = stringResource(R.string.bill_image_title), onBack = { nav.popBackStack() }) { padding ->
+        Column(Modifier.padding(padding).fillMaxSize()) {
+            if (pageCount > 1) {
+                Row(
+                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    (0 until pageCount).forEach { index ->
+                        FilterChip(
+                            selected = index == current,
+                            onClick = { page = index },
+                            label = { Text(stringResource(R.string.bill_image_page, index + 1)) },
+                        )
+                    }
+                }
+            }
+            Box(Modifier.weight(1f).fillMaxWidth().clipToBounds(), contentAlignment = Alignment.Center) {
+                val shown = state
+                when {
+                    loaded && (purchase == null || purchase.billRemoved) -> Text(
+                        stringResource(if (purchase == null) R.string.purchase_not_found else R.string.purchase_bill_removed),
+                        modifier = Modifier.padding(24.dp),
+                    )
+                    shown is BillPageState.Ready -> ZoomableImage(shown.image, key = current)
+                    shown is BillPageState.Missing && loaded -> Text(stringResource(R.string.bill_image_missing), modifier = Modifier.padding(24.dp))
+                    else -> CircularProgressIndicator()
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ZoomableImage(image: ImageBitmap, key: Int) {
+    var scale by remember(key) { mutableFloatStateOf(1f) }
+    var offset by remember(key) { mutableStateOf(Offset.Zero) }
+    Image(
+        bitmap = image,
+        contentDescription = stringResource(R.string.bill_image_title),
+        contentScale = ContentScale.Fit,
+        modifier = Modifier
+            .fillMaxSize()
+            .pointerInput(key) {
+                detectTapGestures(onDoubleTap = {
+                    if (scale > 1f) {
+                        scale = 1f
+                        offset = Offset.Zero
+                    } else {
+                        scale = DOUBLE_TAP_ZOOM
+                    }
+                })
+            }
+            .pointerInput(key) {
+                detectTransformGestures { _, pan, zoom, _ ->
+                    scale = (scale * zoom).coerceIn(1f, MAX_ZOOM)
+                    val maxX = size.width * (scale - 1f) / 2f
+                    val maxY = size.height * (scale - 1f) / 2f
+                    offset = if (scale == 1f) Offset.Zero else Offset(
+                        (offset.x + pan.x).coerceIn(-maxX, maxX),
+                        (offset.y + pan.y).coerceIn(-maxY, maxY),
+                    )
+                }
+            }
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+                translationX = offset.x
+                translationY = offset.y
+            },
+    )
+}
+
+private const val LOAD_TIMEOUT_MS = 20_000L
+private const val MAX_ZOOM = 6f
+private const val DOUBLE_TAP_ZOOM = 2.5f
 
 @Composable
 fun TripSummaryScreen(nav: NavHostController, session: SessionState.Ready, id: String) {

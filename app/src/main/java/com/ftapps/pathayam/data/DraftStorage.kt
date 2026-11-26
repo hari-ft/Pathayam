@@ -30,6 +30,7 @@ object DraftCodec {
         put("date", draft.date.toString())
         putOrNull("total", draft.total)
         put("lines", JSONArray().apply { draft.lines.forEach { put(encodeLine(it)) } })
+        put("imagePaths", JSONArray().apply { draft.imagePaths.forEach { put(it) } })
     }.toString()
 
     fun decode(text: String): BillDraft? = try {
@@ -47,6 +48,7 @@ object DraftCodec {
                 date = LocalDate.parse(json.getString("date")),
                 total = json.doubleOrNull("total"),
                 lines = (0 until lines.length()).map { decodeLine(lines.getJSONObject(it)) },
+                imagePaths = json.optJSONArray("imagePaths")?.let { paths -> (0 until paths.length()).map { paths.getString(it) } }.orEmpty(),
             )
         }
     } catch (error: JSONException) {
@@ -98,7 +100,7 @@ object DraftCodec {
     private fun JSONObject.doubleOrNull(name: String): Double? = if (isNull(name)) null else getDouble(name)
 }
 
-class BillDraftStore(private val file: File, private val scope: CoroutineScope) {
+class BillDraftStore(private val file: File, val imageDir: File, private val scope: CoroutineScope) {
     private val state = MutableStateFlow<BillDraft?>(null)
     private val fileLock = Mutex()
 
@@ -109,8 +111,9 @@ class BillDraftStore(private val file: File, private val scope: CoroutineScope) 
 
     fun set(draft: BillDraft) {
         changedInThisProcess = true
+        val dropped = state.value?.imagePaths.orEmpty() - draft.imagePaths.toSet()
         state.value = draft
-        persist()
+        persist(dropped)
     }
 
     fun update(transform: (BillDraft) -> BillDraft) {
@@ -122,8 +125,14 @@ class BillDraftStore(private val file: File, private val scope: CoroutineScope) 
 
     fun clear() {
         changedInThisProcess = true
+        val dropped = state.value?.imagePaths.orEmpty()
         state.value = null
-        persist()
+        persist(dropped)
+    }
+
+    fun newImageFile(): File {
+        imageDir.mkdirs()
+        return File(imageDir, "bill_${System.currentTimeMillis()}_${(0..Int.MAX_VALUE).random()}.webp")
     }
 
     suspend fun restore(hid: String): BillDraft? {
@@ -146,10 +155,11 @@ class BillDraftStore(private val file: File, private val scope: CoroutineScope) 
         null
     }
 
-    private fun persist() {
+    private fun persist(dropped: List<String> = emptyList()) {
         scope.launch(Dispatchers.IO) {
             fileLock.withLock {
                 val latest = state.value
+                deleteUnusedImages(latest, dropped)
                 try {
                     if (latest == null) {
                         file.delete()
@@ -168,7 +178,15 @@ class BillDraftStore(private val file: File, private val scope: CoroutineScope) 
         }
     }
 
+    private fun deleteUnusedImages(latest: BillDraft?, dropped: List<String>) {
+        val keep = latest?.imagePaths.orEmpty().toSet()
+        dropped.filter { it !in keep }.forEach { File(it).delete() }
+        val staleBefore = System.currentTimeMillis() - STALE_IMAGE_MS
+        imageDir.listFiles()?.filter { it.absolutePath !in keep && it.lastModified() < staleBefore }?.forEach { it.delete() }
+    }
+
     private companion object {
         const val TAG = "BillDraft"
+        const val STALE_IMAGE_MS = 10 * 60 * 1000L
     }
 }

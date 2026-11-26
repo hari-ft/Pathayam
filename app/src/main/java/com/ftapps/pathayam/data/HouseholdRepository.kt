@@ -173,11 +173,19 @@ class HouseholdRepository(private val appContext: Context) {
         AppLog.i(TAG, "Member removed")
     }
 
-    suspend fun updateSettings(hid: String, name: String? = null, monthlyBudget: Double? = null, recycleBinDays: Int? = null, actor: Actor) {
+    suspend fun updateSettings(
+        hid: String,
+        name: String? = null,
+        monthlyBudget: Double? = null,
+        recycleBinDays: Int? = null,
+        billImageMonths: Int? = null,
+        actor: Actor,
+    ) {
         val data = hashMapOf<String, Any>("updated" to FieldValue.serverTimestamp())
         name?.let { data["name"] = it.trim() }
         monthlyBudget?.let { data["monthlyBudget"] = it }
         recycleBinDays?.let { data["recycleBinDays"] = it }
+        billImageMonths?.let { data["billImageMonths"] = it }
         val batch = Fs.db.batch()
         batch.update(Fs.household(hid), data)
         ActivityLog.add(batch, hid, actor, ActivityLog.SETTINGS_CHANGED, data.keys.filter { it != "updated" }.joinToString())

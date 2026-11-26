@@ -71,4 +71,11 @@
         <item>baby|Baby care</item>
         <item>other|Other</item>
     </string-array>
+    <string name="household_bill_months">Keep bill photos for</string>
+    <string name="household_bill_months_body">Older bill photos are removed to save space. The purchase and its prices stay.</string>
+    <string name="household_bill_forever">Forever</string>
+    <plurals name="household_bill_months_value">
+        <item quantity="one">%d month</item>
+        <item quantity="other">%d months</item>
+    </plurals>
 </resources>

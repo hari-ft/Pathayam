@@ -3,6 +3,7 @@ package com.ftapps.pathayam.work
 import android.content.Context
 import com.ftapps.pathayam.data.AppPrefs
 import com.ftapps.pathayam.data.Fs
+import com.ftapps.pathayam.data.PurchaseService
 import com.ftapps.pathayam.data.bool
 import com.ftapps.pathayam.data.instant
 import com.ftapps.pathayam.data.isPermissionDenied
@@ -14,6 +15,7 @@ import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.DocumentReference
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FieldPath
+import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestoreException
 import com.google.firebase.firestore.Source
 import com.google.firebase.firestore.WriteBatch
@@ -32,10 +34,11 @@ object CleanupService {
     private const val MAX_ROUNDS = 25
     private const val COMMIT_TIMEOUT_MS = 30_000L
     private const val ACTIVITY_MARGIN_DAYS = 1L
+    private const val PURCHASES_PER_BATCH = 40
 
     private val mutex = Mutex()
 
-    suspend fun runIfDue(context: Context, hid: String, recycleBinDays: Int) {
+    suspend fun runIfDue(context: Context, hid: String, recycleBinDays: Int, billImageMonths: Int) {
         mutex.withLock {
             val prefs = AppPrefs(context)
             val now = Instant.now()
@@ -43,7 +46,8 @@ object CleanupService {
             if (!CleanupPlanner.shouldRun(last, now)) return
             val activityOk = step("activity") { deleteOldActivity(hid, now) }
             val binOk = step("recycle bin") { purgeBin(hid, now, recycleBinDays) }
-            if (activityOk && binOk) prefs.setLastCleanup(hid, now.toEpochMilli())
+            val billsOk = step("bill images") { deleteOldBillImages(hid, now, billImageMonths) }
+            if (activityOk && binOk && billsOk) prefs.setLastCleanup(hid, now.toEpochMilli())
         }
     }
 
@@ -88,6 +92,32 @@ object CleanupService {
             commit(batch)
             removed += snapshot.size()
             if (snapshot.size() < BATCH_LIMIT) return removed
+        }
+        return removed
+    }
+
+    private suspend fun deleteOldBillImages(hid: String, now: Instant, months: Int): Int {
+        val cutoff = CleanupPlanner.billImageCutoff(now, months) ?: return 0
+        var removed = 0
+        repeat(MAX_ROUNDS) {
+            val snapshot = Fs.purchases(hid)
+                .whereLessThan("billAt", cutoff.toTimestamp())
+                .limit(PURCHASES_PER_BATCH.toLong())
+                .get(Source.SERVER)
+                .await()
+            if (snapshot.isEmpty) return removed
+            val batch = Fs.db.batch()
+            snapshot.documents.forEach { doc ->
+                val pages = (doc.getLong("billPages") ?: 0L).toInt().coerceIn(0, PurchaseService.MAX_BILL_PAGES)
+                (0 until pages).forEach { batch.delete(Fs.billImages(hid).document(PurchaseService.billImageId(doc.id, it))) }
+                batch.update(
+                    doc.reference,
+                    mapOf("billAt" to FieldValue.delete(), "billBytes" to 0L, "billRemoved" to true),
+                )
+            }
+            commit(batch)
+            removed += snapshot.size()
+            if (snapshot.size() < PURCHASES_PER_BATCH) return removed
         }
         return removed
     }

@@ -17,6 +17,7 @@ import com.ftapps.pathayam.ui.input.CsvScreen
 import com.ftapps.pathayam.ui.money.MoneyScreen
 import com.ftapps.pathayam.ui.money.PackCalculatorScreen
 import com.ftapps.pathayam.ui.money.PricesScreen
+import com.ftapps.pathayam.ui.bills.BillImageScreen
 import com.ftapps.pathayam.ui.settings.AppLogScreen
 import com.ftapps.pathayam.ui.trackers.TrackersScreen
 
@@ -29,6 +30,7 @@ fun NavGraphBuilder.featureRoutes(nav: NavHostController, session: SessionState.
     composable(Routes.MANUAL_PURCHASE) { ManualPurchaseScreen(nav, session) }
     composable(Routes.PURCHASE, idArg) { PurchaseDetailScreen(nav, session, it.arguments?.getString("id").orEmpty()) }
     composable(Routes.SUMMARY, idArg) { TripSummaryScreen(nav, session, it.arguments?.getString("id").orEmpty()) }
+    composable(Routes.BILL_IMAGES, idArg) { BillImageScreen(nav, session, it.arguments?.getString("id").orEmpty()) }
     composable(Routes.MONEY) { MoneyScreen(nav, session) }
     composable(Routes.PRICES, idArg) { PricesScreen(nav, session, it.arguments?.getString("id").orEmpty()) }
     composable(Routes.PACK) { PackCalculatorScreen(nav) }

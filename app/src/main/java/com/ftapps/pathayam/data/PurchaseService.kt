@@ -17,6 +17,7 @@ import com.ftapps.pathayam.domain.units.UnitKey
 import com.ftapps.pathayam.domain.units.UnitPrice
 import com.ftapps.pathayam.domain.units.Units
 import com.ftapps.pathayam.log.AppLog
+import com.google.firebase.firestore.Blob
 import com.google.firebase.firestore.DocumentReference
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestoreException
@@ -54,6 +55,7 @@ data class BillDraft(
     val date: LocalDate,
     val total: Double?,
     val lines: List<DraftLine>,
+    val imagePaths: List<String> = emptyList(),
 ) {
     val linesTotal: Double get() = lines.filter { !it.skip }.sumOf { it.price }
     val effectiveTotal: Double get() = total ?: linesTotal
@@ -152,7 +154,7 @@ class PurchaseService(private val hid: String, private val actor: Actor) {
         )
     }
 
-    fun save(draft: BillDraft, allItems: List<Item>, shops: List<Shop>): String {
+    fun save(draft: BillDraft, allItems: List<Item>, shops: List<Shop>, billPages: List<ByteArray> = emptyList()): String {
         val items = allItems.filter { !it.isDeleted }.associateBy { it.id }
         val activeLines = draft.lines.filter { !it.skip }
         check(activeLines.none { problem(it, items) != null }) { "Purchase has lines that cannot be saved" }
@@ -264,7 +266,23 @@ class PurchaseService(private val hid: String, private val actor: Actor) {
         val missed = allItems.filter { it.onBuyList && !it.isDeleted && !it.archived && it.id !in boughtIds }
             .map { mapOf("itemId" to it.id, "name" to it.name) }
         val shopName = knownShop?.name?.trim() ?: draft.shopName.trim()
-        val purchaseData = mapOf(
+        val pages = billPages.filter { it.isNotEmpty() && it.size <= BILL_PAGE_MAX_BYTES }.take(MAX_BILL_PAGES)
+        pages.forEachIndexed { page, bytes ->
+            val pageData = mapOf(
+                "purchaseId" to purchaseRef.id,
+                "page" to page,
+                "data" to Blob.fromBytes(bytes),
+                "by" to actor.uid,
+                "at" to FieldValue.serverTimestamp(),
+            )
+            core += Op(1) { it.set(billImageRef(purchaseRef.id, page), pageData) }
+        }
+        val billData = if (pages.isEmpty()) emptyMap() else mapOf(
+            "billPages" to pages.size,
+            "billBytes" to pages.sumOf { it.size.toLong() },
+            "billAt" to FieldValue.serverTimestamp(),
+        )
+        val purchaseData = billData + mapOf(
             "date" to dateText,
             "shopId" to shopId,
             "shopName" to shopName,
@@ -291,6 +309,8 @@ class PurchaseService(private val hid: String, private val actor: Actor) {
     }
 
     private fun priceId(purchaseId: String, index: Int): String = "${purchaseId}_$index"
+
+    private fun billImageRef(purchaseId: String, page: Int): DocumentReference = Fs.billImages(hid).document(billImageId(purchaseId, page))
 
     suspend fun undo(purchase: Purchase, allItems: List<Item>): Boolean {
         val known = allItems.mapTo(HashSet()) { it.id }
@@ -331,6 +351,7 @@ class PurchaseService(private val hid: String, private val actor: Actor) {
                     if (removeCreated) transaction.set(Fs.history(hid, itemId).document(), itemActions.historyData(ItemActions.HISTORY_DELETED))
                 }
                 priceRefs.forEach { transaction.delete(it) }
+                (0 until purchase.billPages).forEach { transaction.delete(billImageRef(purchase.id, it)) }
                 transaction.delete(purchaseRef)
                 transaction.set(Fs.activity(hid).document(), ActivityLog.entry(actor, ActivityLog.PURCHASE_UNDONE, purchase.shopName.orEmpty()))
             }
@@ -350,10 +371,15 @@ class PurchaseService(private val hid: String, private val actor: Actor) {
         emptyList()
     }
 
-    private companion object {
-        const val TAG = "Purchases"
-        const val MAX_BATCH_OPS = 450
-        const val UNDO_TIMEOUT_MS = 20_000L
-        const val EMPTY_STOCK = 0.0001
+    companion object {
+        const val MAX_BILL_PAGES = 8
+        const val BILL_PAGE_MAX_BYTES = 110_000
+
+        fun billImageId(purchaseId: String, page: Int): String = "${purchaseId}_$page"
+
+        private const val TAG = "Purchases"
+        private const val MAX_BATCH_OPS = 450
+        private const val UNDO_TIMEOUT_MS = 20_000L
+        private const val EMPTY_STOCK = 0.0001
     }
 }

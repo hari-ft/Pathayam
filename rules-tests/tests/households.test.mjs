@@ -187,6 +187,7 @@ describe('households, invites and membership', () => {
     const db = verifiedDb(testEnv, 'bob');
     await assertFails(updateDoc(doc(db, 'households', HID), { monthlyBudget: 5000 }));
     await assertFails(updateDoc(doc(db, 'households', HID), { recycleBinDays: 10 }));
+    await assertFails(updateDoc(doc(db, 'households', HID), { billImageMonths: 3 }));
     await assertFails(updateDoc(doc(db, 'households', HID), { name: 'Mine' }));
     await assertFails(updateDoc(doc(db, 'households', HID), { ownerId: 'bob' }));
     await assertFails(updateDoc(doc(db, 'households', HID), { inviteCode: 'BOBC0DE1' }));
@@ -201,6 +202,11 @@ describe('households, invites and membership', () => {
     await assertSucceeds(updateDoc(doc(db, 'households', HID), { name: 'Our Home' }));
     await assertFails(updateDoc(doc(db, 'households', HID), { recycleBinDays: 0 }));
     await assertFails(updateDoc(doc(db, 'households', HID), { monthlyBudget: -1 }));
+    await assertSucceeds(updateDoc(doc(db, 'households', HID), { billImageMonths: 6 }));
+    await assertSucceeds(updateDoc(doc(db, 'households', HID), { billImageMonths: 0 }));
+    await assertFails(updateDoc(doc(db, 'households', HID), { billImageMonths: -1 }));
+    await assertFails(updateDoc(doc(db, 'households', HID), { billImageMonths: 121 }));
+    await assertFails(updateDoc(doc(db, 'households', HID), { billImageMonths: 'six' }));
   });
 
   it('flow 4: owner regenerates the invite code', async () => {

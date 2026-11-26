@@ -140,6 +140,11 @@ class HouseholdViewModel(private val c: AppContainer) : ViewModel() {
         c.households.updateSettings(s.hid, recycleBinDays = days, actor = s.actor)
     }
 
+    fun setBillImageMonths(months: Int) = run {
+        val s = ready() ?: return@run
+        c.households.updateSettings(s.hid, billImageMonths = months, actor = s.actor)
+    }
+
     fun leave() = run(mustFinish = true) {
         val s = ready() ?: return@run
         c.households.leave(s.household, s.actor)

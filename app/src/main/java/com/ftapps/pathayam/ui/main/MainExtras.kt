@@ -1,5 +1,13 @@
 package com.ftapps.pathayam.ui.main
 
+import com.ftapps.pathayam.log.AppLog
+import com.ftapps.pathayam.data.Fs
+import androidx.compose.runtime.produceState
+import kotlin.coroutines.cancellation.CancellationException
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.tasks.await
+import com.google.firebase.firestore.AggregateSource
+import com.google.firebase.firestore.AggregateField
 import android.content.Context
 import android.text.format.Formatter
 import androidx.compose.animation.AnimatedVisibility
@@ -73,9 +81,21 @@ object StorageEstimate {
 
     fun bytes(itemCount: Int, thumbBytes: Long, otherDocs: Int): Long = thumbBytes + (itemCount + otherDocs) * DOC_BYTES
 
+    suspend fun billBytes(hid: String): Long? = try {
+        withTimeoutOrNull(BILL_SUM_TIMEOUT_MS) {
+            Fs.purchases(hid).aggregate(AggregateField.sum("billBytes")).get(AggregateSource.SERVER).await().getLong(AggregateField.sum("billBytes"))
+        }
+    } catch (error: CancellationException) {
+        throw error
+    } catch (error: Exception) {
+        AppLog.w("StorageEstimate", "Bill photo size could not be read", error)
+        null
+    }
+
     fun label(context: Context, bytes: Long): String = Formatter.formatShortFileSize(context, bytes.coerceAtLeast(MIN_LABEL_BYTES))
 
     private const val MIN_LABEL_BYTES = 1_024L
+    private const val BILL_SUM_TIMEOUT_MS = 15_000L
 }
 
 private data class MoreEntry(val label: Int, val route: String, val icon: @Composable () -> Painter, val ownerOnly: Boolean = false)
@@ -88,8 +108,11 @@ fun MoreScreen(nav: NavHostController, session: SessionState.Ready) {
     val templates by container.store.templates.collectAsStateWithLifecycle()
     val refills by container.store.refills.collectAsStateWithLifecycle()
     val context = LocalContext.current
-    val storage = remember(items, shops, templates, refills) {
-        StorageEstimate.bytes(items.size, items.sumOf { it.thumbBytes }, shops.size + templates.size + refills.size)
+    val billBytes by produceState<Long?>(null, session.hid) {
+        value = StorageEstimate.billBytes(session.hid)
+    }
+    val storage = remember(items, shops, templates, refills, billBytes) {
+        StorageEstimate.bytes(items.size, items.sumOf { it.thumbBytes }, shops.size + templates.size + refills.size) + (billBytes ?: 0L)
     }
     val vector: (androidx.compose.ui.graphics.vector.ImageVector) -> @Composable () -> Painter = { image -> { rememberVectorPainter(image) } }
     val drawable: (Int) -> @Composable () -> Painter = { id -> { painterResource(id) } }
@@ -134,6 +157,9 @@ fun MoreScreen(nav: NavHostController, session: SessionState.Ready) {
             item {
                 Column(Modifier.padding(16.dp)) {
                     Text(stringResource(R.string.more_storage, StorageEstimate.label(context, storage)), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    billBytes?.takeIf { it > 0 }?.let { bytes ->
+                        Text(stringResource(R.string.more_storage_bills, StorageEstimate.label(context, bytes)), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                     Text(stringResource(R.string.more_version, BuildInfo.versionName(context)), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }

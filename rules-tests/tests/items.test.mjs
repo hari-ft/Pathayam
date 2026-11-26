@@ -177,6 +177,24 @@ describe('household data: items, history, comments, activity, thumbs', () => {
     await assertSucceeds(deleteDoc(thumbRef(bobDb, 'i1')));
   });
 
+  it('bill images: members add pages up to 110000 bytes as themselves, no edits, strangers denied', async () => {
+    const pageRef = (db, id) => doc(db, 'households', HID, 'billImages', id);
+    const page = (by, n, size, purchaseId = 'p1') => ({ purchaseId, page: n, data: Bytes.fromUint8Array(new Uint8Array(size)), by, at: serverTimestamp() });
+    await assertSucceeds(setDoc(pageRef(bobDb, 'p1_0'), page('bob', 0, 110000)));
+    await assertFails(setDoc(pageRef(bobDb, 'p1_1'), page('bob', 1, 110001)));
+    await assertFails(setDoc(pageRef(bobDb, 'p1_2'), page('alice', 2, 100)));
+    await assertFails(setDoc(pageRef(bobDb, 'p1_9'), page('bob', 3, 100)));
+    await assertFails(setDoc(pageRef(bobDb, 'p1_8'), page('bob', 8, 100)));
+    await assertFails(setDoc(pageRef(bobDb, 'p1_3'), { ...page('bob', 3, 100), extra: 1 }));
+    await assertFails(setDoc(pageRef(bobDb, 'p1_4'), { purchaseId: 'p1', page: 4, data: 'text', by: 'bob' }));
+    await assertFails(updateDoc(pageRef(bobDb, 'p1_0'), { page: 0 }));
+    await assertSucceeds(getDoc(pageRef(aliceDb, 'p1_0')));
+    await assertFails(getDoc(pageRef(eveDb, 'p1_0')));
+    await assertFails(setDoc(pageRef(eveDb, 'p2_0'), page('eve', 0, 100, 'p2')));
+    await assertFails(deleteDoc(pageRef(eveDb, 'p1_0')));
+    await assertSucceeds(deleteDoc(pageRef(aliceDb, 'p1_0')));
+  });
+
   it('members read and write shared collections, strangers cannot', async () => {
     for (const name of ['categories', 'shops', 'templates', 'dishes', 'purchases', 'prices', 'billMatches', 'refills', 'appliances', 'loans']) {
       await assertSucceeds(setDoc(doc(bobDb, 'households', HID, name, 'x1'), { name: 'n' }));

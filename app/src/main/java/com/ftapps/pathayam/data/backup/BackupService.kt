@@ -10,6 +10,8 @@ import com.ftapps.pathayam.data.Actor
 import com.ftapps.pathayam.data.ActivityLog
 import com.ftapps.pathayam.data.AppPrefs
 import com.ftapps.pathayam.data.Fs
+import com.ftapps.pathayam.data.PurchaseService
+import com.ftapps.pathayam.data.model.Household
 import com.ftapps.pathayam.data.blobBytes
 import com.ftapps.pathayam.data.commitOnline
 import com.ftapps.pathayam.data.lng
@@ -89,6 +91,7 @@ class BackupService(context: Context) {
             "name" to name,
             "monthlyBudget" to (householdDoc.dbl("monthlyBudget") ?: 0.0),
             "recycleBinDays" to (householdDoc.lng("recycleBinDays") ?: DEFAULT_BIN_DAYS),
+            "billImageMonths" to (householdDoc.lng("billImageMonths") ?: Household.DEFAULT_BILL_MONTHS.toLong()),
         )
         val itemCount = collections["items"].orEmpty().count { it.fields["deletedAt"] == null }
         val manifest = BackupManifest(
@@ -144,9 +147,18 @@ class BackupService(context: Context) {
         onProgress: (Float) -> Unit,
     ) {
         val operations = ArrayList<WriteOp>()
+        val existingBillPages = HashMap<String, Int>()
         val existing = coroutineScope {
             (DATA_COLLECTIONS + THUMBS).map { name ->
-                async { name to Fs.household(hid).collection(name).get(Source.SERVER).await().documents.map { it.id }.toSet() }
+                async {
+                    val docs = Fs.household(hid).collection(name).get(Source.SERVER).await().documents
+                    if (name == PURCHASES) {
+                        synchronized(existingBillPages) {
+                            docs.forEach { existingBillPages[it.id] = (it.getLong("billPages") ?: 0L).toInt().coerceIn(0, PurchaseService.MAX_BILL_PAGES) }
+                        }
+                    }
+                    name to docs.map { it.id }.toSet()
+                }
             }.awaitAll().toMap()
         }
         for (name in DATA_COLLECTIONS) {
@@ -163,6 +175,13 @@ class BackupService(context: Context) {
             }
             removed.forEach { id ->
                 operations += WriteOp.Remove(Fs.household(hid).collection(name).document(id))
+            }
+            if (name == PURCHASES) {
+                removed.forEach { id ->
+                    (0 until (existingBillPages[id] ?: 0)).forEach { page ->
+                        operations += WriteOp.Remove(Fs.billImages(hid).document(PurchaseService.billImageId(id, page)))
+                    }
+                }
             }
         }
         val keptThumbs = HashSet<String>()
@@ -364,10 +383,13 @@ class BackupService(context: Context) {
             .takeIf { it.isFinite() }?.coerceAtLeast(0.0) ?: 0.0
         val binDays = ((fields["recycleBinDays"] as? Number)?.toLong() ?: current.lng("recycleBinDays") ?: DEFAULT_BIN_DAYS)
             .coerceIn(1L, 365L)
+        val billMonths = ((fields["billImageMonths"] as? Number)?.toLong() ?: current.lng("billImageMonths") ?: Household.DEFAULT_BILL_MONTHS.toLong())
+            .coerceIn(0L, MAX_BILL_MONTHS)
         return mapOf(
             "name" to name,
             "monthlyBudget" to budget,
             "recycleBinDays" to binDays,
+            "billImageMonths" to billMonths,
             "updated" to FieldValue.serverTimestamp(),
         )
     }
@@ -396,6 +418,7 @@ class BackupService(context: Context) {
         private const val MEMBER_NAMES = "memberNames"
         private const val THUMBS = "thumbs"
         private const val ITEMS = "items"
+        private const val PURCHASES = "purchases"
         private const val COMMENT_QUERIES_AT_ONCE = 20
         private const val SAFETY_DIR = "safety"
         private const val EXPORT_DIR = "exports"
@@ -407,6 +430,7 @@ class BackupService(context: Context) {
         private const val MAX_THUMB_BYTES = 40_000
         private const val MAX_NAME = 60
         private const val DEFAULT_BIN_DAYS = 30L
+        private const val MAX_BILL_MONTHS = 120L
         private const val PROGRESS_AFTER_SAFETY = 0.2f
 
         val DATA_COLLECTIONS = listOf(

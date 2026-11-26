@@ -21,7 +21,7 @@ I am the only developer. I am experienced in cloud infrastructure and security, 
 2. No server of our own. The app talks straight to Firebase. Security rules do the job of a backend.
 3. All processing happens on the phone: text recognition, image processing, reminders, clean-up, scheduled backup.
 4. Never save a scanned bill without showing the review screen first.
-5. Never keep full-size photos. Product photos become small thumbnails. Bill photos are discarded after reading.
+5. Never keep full-size photos. Product photos become small thumbnails. Bill photos are kept only as grayscale copies of at most 100 KB per page in Firestore, removed after the household's keep period. Originals are discarded after reading.
 6. Never write passwords, tokens, mobile numbers or email addresses to any log, at any log level.
 7. No location permission anywhere in the app.
 8. Every Firestore read and write must be allowed by `firestore.rules`. Update the rules file in the same change as any new collection or field that needs it.
@@ -77,7 +77,7 @@ Use current stable versions of everything. Do not rely on memory for library ver
 - Join: type the code or scan its QR code.
 - Join flow without a server: fetch `invites/{code}` by exact ID, read the household ID, then create your own member document quoting the code. Rules verify the code against the household. Listing invites is denied.
 - One owner per household. All other members are equal.
-- Owner only: remove a member, regenerate the code, hand over ownership, delete the household, set the monthly budget, set recycle bin days, take a backup, restore a backup.
+- Owner only: remove a member, regenerate the code, hand over ownership, delete the household, set the monthly budget, set recycle bin days, set how long bill photos are kept, take a backup, restore a backup.
 - Everything else is open to all members, including categories, shops, templates and dishes.
 - Owner leaves: ownership passes to the member who joined earliest.
 - Last member leaves: the household and all its data are deleted, after a clear warning.
@@ -92,7 +92,7 @@ Top level:
 | `users/{uid}` | name, mobile, email, photo thumbnail bytes, household IDs, created |
 | `invites/{code}` | household ID |
 | `appConfig/version` | latest version, minimum allowed version, update note |
-| `households/{hid}` | name, owner ID, invite code, monthly budget, recycle bin days, created |
+| `households/{hid}` | name, owner ID, invite code, monthly budget, recycle bin days, bill photo keep months (0 = forever, default 12), created |
 
 Under `households/{hid}/`:
 
@@ -107,7 +107,8 @@ Under `households/{hid}/`:
 | `thumbs/{itemId}` | image bytes as a Firestore Blob |
 | `templates/{id}` | name, lines of item, quantity, unit |
 | `dishes/{id}` | name, ingredient lines of item, quantity, unit |
-| `purchases/{id}` | date, shop ID, total, source (bill or manual), added by, duplicate key, lines |
+| `purchases/{id}` | date, shop ID, total, source (bill or manual), added by, duplicate key, lines, bill page count, bill bytes, bill photo date, bill removed |
+| `billImages/{purchaseId}_{page}` | purchase ID, page, image bytes as a Firestore Blob, by, at |
 | `prices/{id}` | item ID, shop ID, date, price, MRP, price per unit, purchase ID |
 | `billMatches/{id}` | shop ID, text as printed, item ID |
 | `refills/{id}` | name, last refill date, usual gap in days, notes |
@@ -192,7 +193,7 @@ Scan label: photograph the product front and the price tag, show the recognised 
 | App log | Local file on the phone | 1, 7, 14, 30 or 60 days, per phone, default 7 |
 
 - App log levels: Error, Warning, Info, Debug. Selectable in settings. Viewer screen with a level filter. No share button.
-- Clean-up without a server: when the app opens, delete activity entries older than 90 days and recycle bin items past the household's setting. Make it safe for two phones to run at once.
+- Clean-up without a server: when the app opens, delete activity entries older than 90 days, recycle bin items past the household's setting, and bill photos past the household's keep period. Make it safe for two phones to run at once.
 
 ## Update checker
 

@@ -59,7 +59,7 @@ object Thumbnails {
         return sample
     }
 
-    private fun rotate(bitmap: Bitmap, orientation: Int): Bitmap {
+    fun rotate(bitmap: Bitmap, orientation: Int): Bitmap {
         val matrix = Matrix()
         when (orientation) {
             ExifInterface.ORIENTATION_ROTATE_90 -> matrix.postRotate(90f)

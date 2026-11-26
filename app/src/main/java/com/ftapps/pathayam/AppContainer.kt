@@ -21,5 +21,5 @@ class AppContainer(val app: PathayamApp) {
     val account = AccountService(auth, profiles, households, prefs)
     val pendingShareText = MutableStateFlow<String?>(null)
     val pendingRoute = MutableStateFlow<String?>(null)
-    val billDraft = BillDraftStore(File(app.noBackupFilesDir, "bill_draft.json"), app.appScope)
+    val billDraft = BillDraftStore(File(app.noBackupFilesDir, "bill_draft.json"), File(app.noBackupFilesDir, "bill_images"), app.appScope)
 }

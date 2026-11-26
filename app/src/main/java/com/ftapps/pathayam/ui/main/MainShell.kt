@@ -86,7 +86,7 @@ fun MainShell(session: SessionState.Ready) {
     val context = LocalContext.current
     NotificationPermissionAsk()
     LaunchedEffect(session.hid) {
-        CleanupService.runIfDue(context.applicationContext, session.hid, session.household.recycleBinDays)
+        CleanupService.runIfDue(context.applicationContext, session.hid, session.household.recycleBinDays, session.household.billImageMonths)
     }
     val items by container.store.items.collectAsStateWithLifecycle()
     val buySignature = remember(items) {

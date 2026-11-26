@@ -47,4 +47,12 @@ class CleanupPlannerTest {
     fun shouldRunWhenLastRunIsInTheFuture() {
         assertTrue(CleanupPlanner.shouldRun(now.plus(Duration.ofDays(1)), now))
     }
+
+    @Test
+    fun billImageCutoffGoesBackWholeMonthsAndForeverKeepsAll() {
+        assertEquals(Instant.parse("2026-08-26T10:00:00Z"), CleanupPlanner.billImageCutoff(now, 3))
+        assertEquals(Instant.parse("2025-11-26T10:00:00Z"), CleanupPlanner.billImageCutoff(now, 12))
+        assertEquals(Instant.parse("2026-02-28T10:00:00Z"), CleanupPlanner.billImageCutoff(Instant.parse("2026-05-31T10:00:00Z"), 3))
+        assertEquals(null, CleanupPlanner.billImageCutoff(now, 0))
+    }
 }

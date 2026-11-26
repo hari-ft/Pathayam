@@ -81,6 +81,9 @@ import com.ftapps.pathayam.util.Formats
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.io.File
 import kotlinx.coroutines.launch
 
 @Composable
@@ -164,18 +167,24 @@ private fun ReviewContent(nav: NavHostController, session: SessionState.Ready, d
     var saveError by remember { mutableStateOf(false) }
 
     fun doSave() {
-        val id = try {
-            service.save(draft, allItems, shops)
-        } catch (error: IllegalStateException) {
-            saving = false
-            saveError = true
-            return
-        }
-        container.billDraft.clear()
-        val current = nav.currentDestination?.id
-        nav.navigate(Routes.summary(id)) {
-            if (current != null) popUpTo(current) { inclusive = true }
-            launchSingleTop = true
+        val toSave = draft
+        scope.launch {
+            val pages = withContext(Dispatchers.IO) {
+                toSave.imagePaths.mapNotNull { path -> runCatching { File(path).readBytes() }.getOrNull() }
+            }
+            val id = try {
+                service.save(toSave, allItems, shops, pages)
+            } catch (error: IllegalStateException) {
+                saving = false
+                saveError = true
+                return@launch
+            }
+            container.billDraft.clear()
+            val current = nav.currentDestination?.id
+            nav.navigate(Routes.summary(id)) {
+                if (current != null) popUpTo(current) { inclusive = true }
+                launchSingleTop = true
+            }
         }
     }
 

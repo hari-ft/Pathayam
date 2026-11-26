@@ -56,6 +56,7 @@ import com.ftapps.pathayam.ui.common.Captures
 import com.ftapps.pathayam.ui.common.ScreenScaffold
 import com.ftapps.pathayam.ui.common.appContainer
 import com.ftapps.pathayam.ui.main.Routes
+import com.ftapps.pathayam.util.BillImages
 import com.ftapps.pathayam.util.Ocr
 import java.io.File
 import kotlinx.coroutines.Dispatchers
@@ -107,6 +108,17 @@ fun ScanBillScreen(nav: NavHostController, session: SessionState.Ready) {
         saved = saved + uris.map { Page(it, null).encode() }
     }
 
+    suspend fun keepImages(uris: List<Uri>): List<String> = withContext(Dispatchers.IO) {
+        uris.take(PurchaseService.MAX_BILL_PAGES).mapNotNull { uri ->
+            val bytes = BillImages.compress(context, uri) ?: return@mapNotNull null
+            runCatching {
+                val file = container.billDraft.newImageFile()
+                file.writeBytes(bytes)
+                file.absolutePath
+            }.onFailure { AppLog.w("Scan", "Bill image could not be kept", it) }.getOrNull()
+        }.also { kept -> if (kept.size < uris.size) AppLog.w("Scan", "Kept ${kept.size} of ${uris.size} bill images") }
+    }
+
     fun read() {
         busy = true
         failed = false
@@ -133,7 +145,8 @@ fun ScanBillScreen(nav: NavHostController, session: SessionState.Ready) {
                 } else {
                     val shop = DraftBuilder.matchShop(parsed.shopName, shops)
                     val learned = PurchaseService(session.hid, session.actor).learnedMatches(shop?.id)
-                    container.billDraft.set(DraftBuilder.fromParsed(session.hid, parsed, shop, learned, items))
+                    val imagePaths = keepImages(current.map { it.uri })
+                    container.billDraft.set(DraftBuilder.fromParsed(session.hid, parsed, shop, learned, items).copy(imagePaths = imagePaths))
                     AppLog.i("Scan", "Bill read: ${parsed.lines.size} lines")
                     nav.navigate(Routes.REVIEW) {
                         popUpTo(Routes.SCAN) { inclusive = true }

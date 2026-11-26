@@ -28,9 +28,10 @@ object Fs {
     fun appliances(hid: String): CollectionReference = household(hid).collection("appliances")
     fun loans(hid: String): CollectionReference = household(hid).collection("loans")
     fun activity(hid: String): CollectionReference = household(hid).collection("activity")
+    fun billImages(hid: String): CollectionReference = household(hid).collection("billImages")
 
     val householdDataCollections = listOf(
         "categories", "shops", "items", "thumbs", "templates", "dishes", "purchases",
-        "prices", "billMatches", "refills", "appliances", "loans", "activity",
+        "prices", "billMatches", "refills", "appliances", "loans", "activity", "billImages",
     )
 }
