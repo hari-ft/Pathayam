@@ -13,7 +13,6 @@
     <string name="trackers_status_due">Due today</string>
     <string name="trackers_status_overdue">Overdue</string>
     <string name="trackers_status_returned">Returned</string>
-    <string name="trackers_status_open">Open</string>
 
     <string name="trackers_in_days">in %1$d days</string>
     <string name="trackers_in_one_day">tomorrow</string>
@@ -45,7 +44,6 @@
     <string name="appliance_warranty_until">Warranty until %1$s</string>
     <string name="appliance_warranty_ended">Warranty ended %1$s</string>
     <string name="appliance_no_warranty">No warranty date</string>
-    <string name="appliance_service_on">Next service %1$s</string>
     <string name="appliance_no_service">No service date</string>
     <string name="appliance_warranty_chip">Warranty</string>
     <string name="appliance_service_chip">Service</string>
@@ -81,7 +79,6 @@
     <string name="loan_delete_body">%1$s will be removed for everyone in the household.</string>
 
     <string name="trackers_notes">Notes</string>
-    <string name="trackers_pick_date">Pick a date</string>
     <string name="trackers_no_date">Not set</string>
     <string name="trackers_clear_date">Clear date</string>
 

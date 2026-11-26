@@ -33,7 +33,6 @@
     <string name="review_date">Date</string>
     <string name="review_total">Bill total</string>
     <string name="review_lines_total">Lines add up to %1$s</string>
-    <string name="review_line_match">Matches</string>
     <string name="review_no_match">No match</string>
     <string name="review_source_learned">learned</string>
     <string name="review_source_list">on buy list</string>
@@ -64,7 +63,6 @@
     <string name="purchase_undo">Undo this purchase</string>
     <string name="purchase_undo_title">Undo the whole purchase?</string>
     <string name="purchase_undo_body">Stock goes back to what it was, items return to the buy list and its price records are removed.</string>
-    <string name="purchase_undone">Purchase undone</string>
     <string name="purchase_summary">Trip summary</string>
     <string name="purchase_not_found">This purchase no longer exists.</string>
     <string name="purchase_planned">planned</string>

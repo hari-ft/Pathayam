@@ -47,7 +47,6 @@
     <string name="item_duplicate_add">Add anyway</string>
     <string name="item_duplicate_inline">An item with this name already exists.</string>
     <string name="item_finished">Finished it</string>
-    <string name="item_finished_done">%1$s set to zero and added to the buy list</string>
     <string name="item_favourite_add">Mark favourite</string>
     <string name="item_favourite_remove">Remove favourite</string>
     <string name="item_archive">Archive</string>
@@ -58,7 +57,6 @@
     <string name="item_in_stock">In stock</string>
     <string name="item_needed">Needed</string>
     <string name="item_last_price">Last price</string>
-    <string name="item_per_unit">%1$s per %2$s</string>
     <string name="item_history">Change history</string>
     <string name="item_comments">Comments</string>
     <string name="item_comment_hint">Write a comment</string>
@@ -80,7 +78,6 @@
     <string name="merge_body">Pick the item to keep. Stock, buy list needs, prices, learned bill matches and template lines move to it. %1$s goes to the recycle bin.</string>
     <string name="merge_confirm_title">Merge into %1$s?</string>
     <string name="merge_unit_mismatch">Units do not match (%1$s and %2$s). Only g and kg, or ml and L, can be combined.</string>
-    <string name="merge_done">Merged</string>
     <string name="categories_title">Categories</string>
     <string name="categories_add">Add category</string>
     <string name="categories_add_sub">Add subcategory</string>

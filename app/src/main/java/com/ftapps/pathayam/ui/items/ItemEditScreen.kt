@@ -94,7 +94,7 @@ fun ItemEditScreen(nav: NavHostController, session: SessionState.Ready, itemId: 
     var thumbChange by rememberSaveable { mutableStateOf(ThumbChange.KEEP) }
     var photoMenu by remember { mutableStateOf(false) }
     var duplicatePrompt by remember { mutableStateOf(false) }
-    var scanLabel by remember { mutableStateOf(false) }
+    var scanLabel by rememberSaveable { mutableStateOf(false) }
     val existingThumb by produceState<ByteArray?>(null, existing?.id) {
         value = existing?.takeIf { it.hasThumbnail }?.let { ThumbCache.load(session.hid, it.id, it.thumbVersion) }
     }

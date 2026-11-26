@@ -284,10 +284,6 @@ object Captures {
     fun newFile(context: android.content.Context): File = File(dir(context), "capture_${System.nanoTime()}.jpg")
     fun uriFor(context: android.content.Context, file: File): Uri =
         FileProvider.getUriForFile(context, "${context.packageName}.files", file)
-
-    fun clear(context: android.content.Context) {
-        dir(context).listFiles()?.forEach { it.delete() }
-    }
 }
 
 @Composable

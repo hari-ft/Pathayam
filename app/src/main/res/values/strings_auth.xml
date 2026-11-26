@@ -61,7 +61,6 @@
     <string name="profile_delete_confirm">Delete account</string>
     <string name="profile_reauth_title">Confirm it\'s you</string>
     <string name="profile_reauth_body">For your security, sign in again to delete the account.</string>
-    <string name="profile_reauth_password">Enter your password</string>
     <string name="auth_error_cancelled">Sign-in was cancelled.</string>
     <string name="auth_error_network">No internet connection. Please try again.</string>
     <string name="auth_error_invalid">The email or password is incorrect.</string>
@@ -70,7 +69,6 @@
     <string name="auth_error_weak">That password is too weak. Use at least 8 characters with letters and numbers.</string>
     <string name="auth_error_invalid_email">That email address is not valid.</string>
     <string name="auth_error_too_many">Too many attempts. Wait a few minutes and try again.</string>
-    <string name="auth_error_other_method">This email uses a different sign-in method.</string>
     <string name="auth_error_recent_login">Please sign in again, then retry.</string>
     <string name="auth_error_no_google">No Google account found on this phone. Add one in phone settings.</string>
 </resources>

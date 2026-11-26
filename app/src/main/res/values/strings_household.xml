@@ -6,7 +6,6 @@
     <string name="household_create_title">New household</string>
     <string name="household_name">Household name</string>
     <string name="household_name_hint">e.g. Thekkedath home</string>
-    <string name="household_join">Join with a code</string>
     <string name="household_join_title">Join a household</string>
     <string name="household_code">Invite code</string>
     <string name="household_code_hint">8 letters and numbers</string>

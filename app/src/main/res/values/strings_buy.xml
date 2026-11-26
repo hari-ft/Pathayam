@@ -50,7 +50,6 @@
     <string name="templates_apply">Add to buy list</string>
     <string name="templates_applied">Added %1$d items to the buy list</string>
     <string name="list_name">Name</string>
-    <string name="list_lines">Items</string>
     <string name="list_add_line">Add item</string>
     <string name="list_pick_item">Pick an item</string>
     <string name="list_delete_title">Delete %1$s?</string>
@@ -61,7 +60,6 @@
     <string name="dishes_meal_to_list">Add missing ingredients</string>
     <string name="dishes_meal_done">%1$d ingredients added to the buy list</string>
     <string name="dishes_meal_none">You have everything for these dishes.</string>
-    <string name="dish_template_new">New</string>
     <string name="list_delete_body">This list will be removed. The items in it stay as they are.</string>
     <string name="buy_claimed_chip">Taken by %1$s</string>
     <string name="buy_take_over_title">Take over this item?</string>
