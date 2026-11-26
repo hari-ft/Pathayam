@@ -15,6 +15,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 
 enum class HouseholdError { CODE_NOT_FOUND, BAD_CODE, ALREADY_MEMBER, NOT_ALLOWED, OFFLINE, UNKNOWN }
 
@@ -83,7 +84,11 @@ class HouseholdRepository(private val appContext: Context) {
             throw HouseholdException(HouseholdError.UNKNOWN, error)
         }
         val hid = invite.str("householdId") ?: throw HouseholdException(HouseholdError.CODE_NOT_FOUND)
-        if (isMember(hid, actor.uid)) throw HouseholdException(HouseholdError.ALREADY_MEMBER)
+        if (isMember(hid, actor.uid)) {
+            if (hid !in currentIds) repairProfileMembership(hid, actor)
+            AppLog.i(TAG, "Already a member, switching to the household")
+            return hid
+        }
         if (hid in currentIds) AppLog.w(TAG, "Profile lists the household but membership is missing, joining again")
         val batch = Fs.db.batch()
         batch.set(
@@ -103,11 +108,29 @@ class HouseholdRepository(private val appContext: Context) {
         return hid
     }
 
+    private suspend fun repairProfileMembership(hid: String, actor: Actor) {
+        val batch = Fs.db.batch()
+        batch.update(Fs.user(actor.uid), mapOf("householdIds" to FieldValue.arrayUnion(hid), "joinHid" to hid))
+        try {
+            batch.commitOnline()
+        } catch (error: FirebaseFirestoreException) {
+            throw HouseholdException(HouseholdError.UNKNOWN, error)
+        }
+        AppLog.i(TAG, "Profile membership repaired")
+    }
+
+    private suspend fun inviteExists(code: String): Boolean = try {
+        withTimeoutOrNull(INVITE_CHECK_TIMEOUT) { Fs.invite(code).get(Source.SERVER).await() }?.exists() ?: true
+    } catch (error: FirebaseFirestoreException) {
+        true
+    }
+
     suspend fun regenerateCode(household: Household, actor: Actor): String {
+        val oldInviteExists = household.inviteCode.isNotBlank() && inviteExists(household.inviteCode)
         repeat(3) {
             val code = InviteCode.generate()
             val batch = Fs.db.batch()
-            batch.delete(Fs.invite(household.inviteCode))
+            if (oldInviteExists) batch.delete(Fs.invite(household.inviteCode))
             batch.set(Fs.invite(code), mapOf("householdId" to household.id))
             batch.update(Fs.household(household.id), mapOf("inviteCode" to code, "updated" to FieldValue.serverTimestamp()))
             ActivityLog.add(batch, household.id, actor, ActivityLog.CODE_REGENERATED, "")
@@ -176,7 +199,7 @@ class HouseholdRepository(private val appContext: Context) {
         }
         ActivityLog.add(batch, household.id, actor, ActivityLog.MEMBER_LEFT, actor.name)
         batch.delete(Fs.members(household.id).document(actor.uid))
-        runOnline { batch.commitOnline() }
+        runOnline { batch.commitConfirmed() }
         AppLog.i(TAG, "Left household")
     }
 
@@ -195,13 +218,13 @@ class HouseholdRepository(private val appContext: Context) {
             if (others.isNotEmpty()) {
                 val batch = Fs.db.batch()
                 others.forEach { batch.delete(it.reference) }
-                batch.commitOnline()
+                batch.commitConfirmed()
             }
             val final = Fs.db.batch()
             final.delete(Fs.invite(household.inviteCode))
             final.delete(Fs.household(hid))
             final.delete(Fs.members(hid).document(household.ownerId))
-            final.commitOnline()
+            final.commitConfirmed()
         }
         AppLog.i(TAG, "Household and its data deleted")
     }
@@ -212,7 +235,7 @@ class HouseholdRepository(private val appContext: Context) {
             if (docs.isEmpty()) return
             val batch = Fs.db.batch()
             docs.forEach { batch.delete(it.reference) }
-            batch.commitOnline(60_000)
+            batch.commitConfirmed(60_000)
             if (docs.size < 400) return
         }
     }
@@ -241,6 +264,10 @@ class HouseholdRepository(private val appContext: Context) {
         batch.commitInBackground(TAG, "seed categories")
     }
 
+    private suspend fun com.google.firebase.firestore.WriteBatch.commitConfirmed(timeoutMs: Long = 20_000) {
+        if (!commitOnline(timeoutMs)) throw HouseholdException(HouseholdError.OFFLINE)
+    }
+
     private suspend fun <T> serverRead(block: suspend () -> T): T = try {
         withTimeout(TIMEOUT) { block() }
     } catch (error: kotlinx.coroutines.TimeoutCancellationException) {
@@ -261,5 +288,6 @@ class HouseholdRepository(private val appContext: Context) {
     private companion object {
         const val TAG = "Household"
         const val TIMEOUT = 20_000L
+        const val INVITE_CHECK_TIMEOUT = 5_000L
     }
 }

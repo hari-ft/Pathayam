@@ -6,6 +6,8 @@ import androidx.biometric.BiometricPrompt
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -16,6 +18,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Lock
@@ -31,6 +35,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -60,6 +65,7 @@ import com.ftapps.pathayam.data.SessionState
 import com.ftapps.pathayam.data.model.AppVersionConfig
 import com.ftapps.pathayam.log.AppLog
 import com.ftapps.pathayam.ui.common.appContainer
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 
@@ -74,22 +80,34 @@ fun AppGates(signedIn: Boolean, content: @Composable () -> Unit) {
     var updateDismissed by rememberSaveable { mutableStateOf(false) }
     var unlocked by rememberSaveable { mutableStateOf(false) }
     var backgroundAt by remember { mutableLongStateOf(0L) }
+    var stoppedForExternalActivity by remember { mutableStateOf(false) }
+    var foregroundCount by remember { mutableIntStateOf(0) }
     val scope = rememberCoroutineScope()
 
-    LaunchedEffect(signedIn) {
-        if (signedIn && config == null) {
+    LaunchedEffect(signedIn, foregroundCount) {
+        var attempt = 0
+        while (signedIn && config == null && attempt < VERSION_CHECK_ATTEMPTS) {
             config = runCatching { AppVersionConfig.from(Fs.appVersion().get().await()) }
                 .onFailure { AppLog.w("Update", "Version check failed", it) }
                 .getOrNull()
+            attempt++
+            if (config == null && attempt < VERSION_CHECK_ATTEMPTS) delay(VERSION_RETRY_BASE_MS * attempt)
         }
     }
 
     DisposableEffect(Unit) {
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
-                Lifecycle.Event.ON_STOP -> backgroundAt = System.currentTimeMillis()
+                Lifecycle.Event.ON_STOP -> {
+                    backgroundAt = System.currentTimeMillis()
+                    stoppedForExternalActivity = ExternalActivityGuard.launchedRecently(backgroundAt)
+                }
                 Lifecycle.Event.ON_START -> {
-                    if (backgroundAt > 0 && System.currentTimeMillis() - backgroundAt > RELOCK_AFTER_MS) unlocked = false
+                    val away = System.currentTimeMillis() - backgroundAt
+                    val allowed = if (stoppedForExternalActivity) EXTERNAL_RELOCK_AFTER_MS else RELOCK_AFTER_MS
+                    if (backgroundAt > 0 && away > allowed) unlocked = false
+                    stoppedForExternalActivity = false
+                    if (config == null) foregroundCount++
                 }
                 else -> Unit
             }
@@ -124,6 +142,26 @@ fun AppGates(signedIn: Boolean, content: @Composable () -> Unit) {
 }
 
 private const val RELOCK_AFTER_MS = 60_000L
+private const val EXTERNAL_RELOCK_AFTER_MS = 10 * 60_000L
+private const val VERSION_CHECK_ATTEMPTS = 4
+private const val VERSION_RETRY_BASE_MS = 5_000L
+
+object ExternalActivityGuard {
+    private const val LAUNCH_WINDOW_MS = 15_000L
+
+    @Volatile
+    private var launchedAt = 0L
+
+    fun markLaunching() {
+        launchedAt = System.currentTimeMillis()
+    }
+
+    fun launchedRecently(now: Long): Boolean {
+        val recent = launchedAt > 0 && now - launchedAt in 0..LAUNCH_WINDOW_MS
+        if (recent) launchedAt = 0L
+        return recent
+    }
+}
 
 @Composable
 private fun BlockedScreen(note: String?) {
@@ -185,6 +223,8 @@ private fun LockScreen(onUnlocked: () -> Unit) {
     }
 }
 
+private val TOUR_IMAGE_MAX = 220.dp
+
 private data class TourPage(val image: Int, val title: Int, val body: Int)
 
 @Composable
@@ -200,14 +240,20 @@ private fun TourScreen(onDone: () -> Unit) {
     Column(Modifier.fillMaxSize().systemBarsPadding().padding(24.dp)) {
         HorizontalPager(state = pager, modifier = Modifier.weight(1f)) { index ->
             val page = pages[index]
-            Column(
-                modifier = Modifier.fillMaxSize(),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(20.dp, Alignment.CenterVertically),
-            ) {
-                Image(painterResource(page.image), contentDescription = null, modifier = Modifier.size(220.dp))
-                Text(stringResource(page.title), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
-                Text(stringResource(page.body), style = MaterialTheme.typography.bodyLarge, textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            BoxWithConstraints(Modifier.fillMaxSize()) {
+                val viewportHeight = maxHeight
+                val imageSize = minOf(TOUR_IMAGE_MAX, maxHeight * 0.45f, maxWidth)
+                Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().heightIn(min = viewportHeight),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(20.dp, Alignment.CenterVertically),
+                    ) {
+                        Image(painterResource(page.image), contentDescription = null, modifier = Modifier.size(imageSize))
+                        Text(stringResource(page.title), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+                        Text(stringResource(page.body), style = MaterialTheme.typography.bodyLarge, textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
             }
         }
         Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), horizontalArrangement = Arrangement.Center) {

@@ -6,6 +6,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.ftapps.pathayam.R
 import com.ftapps.pathayam.data.AccountService
+import com.ftapps.pathayam.data.ProfileAlreadyExistsException
 import com.ftapps.pathayam.data.ProfileRepository
 import com.ftapps.pathayam.data.auth.AuthError
 import com.ftapps.pathayam.data.auth.AuthException
@@ -14,6 +15,7 @@ import com.ftapps.pathayam.data.auth.AuthState
 import com.ftapps.pathayam.data.model.UserProfile
 import com.ftapps.pathayam.domain.text.MobileNumber
 import com.ftapps.pathayam.log.AppLog
+import com.ftapps.pathayam.ui.gate.ExternalActivityGuard
 import com.ftapps.pathayam.util.Thumbnails
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -87,13 +89,19 @@ class ProfileViewModel(
 
     fun save(onDone: () -> Unit) {
         val current = _form.value
-        val uid = auth.uid ?: return
+        val signedIn = auth.state.value as? AuthState.SignedIn ?: return
+        val uid = signedIn.uid
+        if (existing != null && existing.uid != uid) return
         val mobile = MobileNumber.normalize(current.countryCode, current.mobile) ?: return
         _form.update { it.copy(busy = true, error = null, info = null) }
         viewModelScope.launch {
             try {
                 if (existing == null) {
-                    profiles.create(uid, current.name, mobile, current.email, current.photo)
+                    try {
+                        profiles.create(uid, current.name, mobile, signedIn.email, current.photo)
+                    } catch (error: ProfileAlreadyExistsException) {
+                        AppLog.i(TAG, "Profile found on the server, using it")
+                    }
                 } else {
                     profiles.update(uid, current.name, mobile, current.photo, current.photoChanged)
                     if (current.name.trim() != existing.name) account.updateMemberNames(existing, current.name)
@@ -107,7 +115,10 @@ class ProfileViewModel(
         }
     }
 
-    fun linkGoogle(activityContext: Context) = authAction { auth.linkGoogle(activityContext) }
+    fun linkGoogle(activityContext: Context) = authAction {
+        ExternalActivityGuard.markLaunching()
+        auth.linkGoogle(activityContext)
+    }
 
     fun addPassword(password: String) = authAction { auth.linkPassword(password) }
 
@@ -133,7 +144,12 @@ class ProfileViewModel(
         _form.update { it.copy(busy = true, error = null) }
         viewModelScope.launch {
             try {
-                if (password != null) auth.reauthenticateWithPassword(password) else auth.reauthenticateWithGoogle(activityContext)
+                if (password != null) {
+                    auth.reauthenticateWithPassword(password)
+                } else {
+                    ExternalActivityGuard.markLaunching()
+                    auth.reauthenticateWithGoogle(activityContext)
+                }
                 account.deleteAccount(profile)
             } catch (error: AuthException) {
                 _form.update { it.copy(busy = false, error = if (error.error == AuthError.CANCELLED) null else error.error.message()) }

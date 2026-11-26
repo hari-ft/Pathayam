@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -48,6 +49,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ftapps.pathayam.R
+import com.ftapps.pathayam.data.auth.AuthState
 import com.ftapps.pathayam.data.model.UserProfile
 import com.ftapps.pathayam.ui.common.ConfirmDialog
 import com.ftapps.pathayam.ui.common.ScreenScaffold
@@ -57,8 +59,8 @@ import com.ftapps.pathayam.ui.common.appViewModel
 import com.ftapps.pathayam.ui.common.rememberPhotoPicker
 
 @Composable
-fun RegistrationScreen() {
-    val vm = appViewModel(key = "register") { ProfileViewModel(it.auth, it.profiles, it.account, null) }
+fun RegistrationScreen(signedIn: AuthState.SignedIn) {
+    val vm = appViewModel(key = "register_${signedIn.uid}") { ProfileViewModel(it.auth, it.profiles, it.account, null) }
     val form by vm.form.collectAsStateWithLifecycle()
     Column(
         modifier = Modifier.fillMaxSize().systemBarsPadding().imePadding().verticalScroll(rememberScrollState()).padding(24.dp),
@@ -154,7 +156,7 @@ fun ProfileScreen(profile: UserProfile, onBack: () -> Unit) {
     var reauth by rememberSaveable { mutableStateOf(false) }
     ScreenScaffold(title = stringResource(R.string.profile_title), onBack = onBack) { padding ->
         Column(
-            modifier = Modifier.padding(padding).fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(20.dp),
+            modifier = Modifier.padding(padding).consumeWindowInsets(padding).fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             ProfileFields(form, vm)

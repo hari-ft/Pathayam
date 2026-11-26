@@ -13,11 +13,16 @@ import com.ftapps.pathayam.data.SessionState
 import com.ftapps.pathayam.data.model.Member
 import com.ftapps.pathayam.log.AppLog
 import com.ftapps.pathayam.util.Qr
+import com.ftapps.pathayam.ui.gate.ExternalActivityGuard
+import kotlin.coroutines.cancellation.CancellationException
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 data class HouseholdUi(
     val busy: Boolean = false,
@@ -47,12 +52,12 @@ class HouseholdViewModel(private val c: AppContainer) : ViewModel() {
         else -> null
     }
 
-    private fun run(block: suspend () -> Unit) {
+    private fun run(mustFinish: Boolean = false, block: suspend () -> Unit) {
         if (_ui.value.busy) return
         _ui.update { it.copy(busy = true, error = null) }
         viewModelScope.launch {
             try {
-                block()
+                if (mustFinish) withContext(NonCancellable) { block() } else block()
                 _ui.update { it.copy(busy = false) }
             } catch (error: HouseholdException) {
                 _ui.update { it.copy(busy = false, error = error.error.message()) }
@@ -82,8 +87,12 @@ class HouseholdViewModel(private val c: AppContainer) : ViewModel() {
     fun scan(context: Context) {
         viewModelScope.launch {
             try {
+                ExternalActivityGuard.markLaunching()
                 val code = Qr.scan(context)
                 if (code != null) _ui.update { it.copy(scannedCode = code) }
+            } catch (error: CancellationException) {
+                ensureActive()
+                AppLog.i(TAG, "QR scan cancelled")
             } catch (error: Exception) {
                 AppLog.w(TAG, "QR scan failed", error)
                 _ui.update { it.copy(error = R.string.household_error_scan) }
@@ -92,6 +101,8 @@ class HouseholdViewModel(private val c: AppContainer) : ViewModel() {
     }
 
     fun consumeScanned() = _ui.update { it.copy(scannedCode = null) }
+
+    fun refreshHouseholds() = c.session.refreshHouseholds()
 
     fun switchTo(hid: String) {
         viewModelScope.launch { c.session.switchTo(hid) }
@@ -129,14 +140,14 @@ class HouseholdViewModel(private val c: AppContainer) : ViewModel() {
         c.households.updateSettings(s.hid, recycleBinDays = days, actor = s.actor)
     }
 
-    fun leave() = run {
+    fun leave() = run(mustFinish = true) {
         val s = ready() ?: return@run
         c.households.leave(s.household, s.actor)
         c.profiles.removeHousehold(s.profile.uid, s.hid)
         c.prefs.setLastHousehold(null)
     }
 
-    fun deleteHousehold() = run {
+    fun deleteHousehold() = run(mustFinish = true) {
         val s = ready() ?: return@run
         if (!s.isOwner) return@run
         c.households.deleteEverything(s.household)

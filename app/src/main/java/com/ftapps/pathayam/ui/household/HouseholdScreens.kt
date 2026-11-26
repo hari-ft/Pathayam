@@ -1,10 +1,13 @@
 package com.ftapps.pathayam.ui.household
 
 import android.content.Intent
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -148,6 +151,7 @@ fun HouseholdSetupScreen(onBack: (() -> Unit)? = null, onDone: () -> Unit = {}) 
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun HouseholdScreen(onBack: () -> Unit, onOpenBackup: () -> Unit) {
     val vm = appViewModel(key = "household_manage") { HouseholdViewModel(it) }
@@ -165,7 +169,8 @@ fun HouseholdScreen(onBack: () -> Unit, onOpenBackup: () -> Unit) {
     var binEdit by remember { mutableStateOf(false) }
     val qr = remember(s.household.inviteCode) { Qr.bitmap(Qr.payload(s.household.inviteCode)).asImageBitmap() }
 
-    ScreenScaffold(title = s.household.name, onBack = onBack) { padding ->
+    BackHandler(enabled = ui.busy) {}
+    ScreenScaffold(title = s.household.name, onBack = { if (!ui.busy) onBack() }) { padding ->
         Column(Modifier.padding(padding).fillMaxSize().verticalScroll(rememberScrollState())) {
             Card(
                 modifier = Modifier.fillMaxWidth().padding(16.dp),
@@ -182,7 +187,10 @@ fun HouseholdScreen(onBack: () -> Unit, onOpenBackup: () -> Unit) {
                         fontWeight = FontWeight.Bold,
                     )
                     Text(stringResource(R.string.household_invite_body), style = MaterialTheme.typography.bodySmall)
-                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
                         Button(onClick = {
                             val text = context.getString(R.string.household_share_text, s.household.inviteCode)
                             context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), null))
@@ -324,7 +332,7 @@ fun HouseholdScreen(onBack: () -> Unit, onOpenBackup: () -> Unit) {
             label = stringResource(R.string.household_budget),
             initial = if (s.household.monthlyBudget > 0) Formats.plain(s.household.monthlyBudget) else "",
             keyboardType = KeyboardType.Decimal,
-            onConfirm = { value -> budgetEdit = false; value.toDoubleOrNull()?.takeIf { it >= 0 }?.let(vm::setBudget) },
+            onConfirm = { value -> budgetEdit = false; value.trim().replace(',', '.').toDoubleOrNull()?.takeIf { it >= 0 }?.let(vm::setBudget) },
             onDismiss = { budgetEdit = false },
         )
     }
@@ -382,6 +390,7 @@ fun HouseholdSwitcherMenu(
 ) {
     val vm = appViewModel(key = "household_switch") { HouseholdViewModel(it) }
     val list by vm.households.collectAsStateWithLifecycle()
+    LaunchedEffect(expanded) { if (expanded) vm.refreshHouseholds() }
     DropdownMenu(expanded = expanded, onDismissRequest = onDismiss) {
         list.forEach { summary ->
             DropdownMenuItem(

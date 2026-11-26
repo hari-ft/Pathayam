@@ -60,12 +60,25 @@ service cloud.firestore {
           && existsAfter(memberPath(request.resource.data.joinHid, me())));
     }
 
+    function householdRemovalAllowed() {
+      let removed = resource.data.householdIds.removeAll(request.resource.data.householdIds);
+      return removed.size() == 0
+        || (removed.size() == 1 && !existsAfter(memberPath(removed[0], me())));
+    }
+
+    function createdUnchanged() {
+      return request.resource.data.get('created', null) == resource.data.get('created', null);
+    }
+
     match /users/{userId} {
       allow get: if verified() && userId == me();
       allow list: if false;
       allow create: if verified() && userId == me() && validProfile()
         && request.resource.data.householdIds.size() == 0;
-      allow update: if verified() && userId == me() && validProfile() && householdListChangeAllowed();
+      allow update: if verified() && userId == me() && validProfile()
+        && createdUnchanged()
+        && householdListChangeAllowed()
+        && householdRemovalAllowed();
       allow delete: if verified() && userId == me();
     }
 
@@ -77,7 +90,8 @@ service cloud.firestore {
         && getAfter(householdPath(request.resource.data.householdId)).data.ownerId == me()
         && getAfter(householdPath(request.resource.data.householdId)).data.inviteCode == code;
       allow update: if false;
-      allow delete: if verified() && get(householdPath(resource.data.householdId)).data.ownerId == me();
+      allow delete: if verified()
+        && (resource == null || get(householdPath(resource.data.householdId)).data.ownerId == me());
     }
 
     match /appConfig/{docId} {
