@@ -23,7 +23,7 @@ data class PaidMore(val itemId: String, val previous: PricePoint, val current: P
 object PriceAnalytics {
     fun shopComparison(points: List<PricePoint>): List<ShopPrice> {
         val ordered = chronological(points)
-        val referenceBasis = ordered.lastOrNull { it.perUnit != null }?.basis
+        val referenceBasis = referenceBasis(points)
         val comparable = if (ordered.any { it.perUnit != null }) {
             ordered.filter { it.perUnit == null || it.basis == referenceBasis }
         } else {
@@ -33,6 +33,14 @@ object PriceAnalytics {
         for (point in comparable) latestPerShop[point.shopId] = point
         return latestPerShop.map { (shopId, point) -> ShopPrice(shopId, point) }
             .sortedWith(compareBy(nullsLast()) { it.latest.perUnit })
+    }
+
+    fun referenceBasis(points: List<PricePoint>): String? =
+        chronological(points).lastOrNull { it.perUnit != null }?.basis
+
+    fun chartSeries(points: List<PricePoint>): List<Double> {
+        val basis = referenceBasis(points)
+        return chronological(points).filter { it.perUnit != null && it.basis == basis }.map { it.perUnit!! }
     }
 
     fun priceRises(points: List<PricePoint>, monthStart: LocalDate): List<PriceRise> {

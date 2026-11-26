@@ -13,9 +13,16 @@ object AppStartup {
 
     fun run(context: Context) {
         createChannels(context)
-        Captures.clear(context)
+        clearOldCaptures(context)
         Schedulers.scheduleAll(context)
     }
+
+    private fun clearOldCaptures(context: Context) {
+        val oldest = System.currentTimeMillis() - CAPTURE_MAX_AGE_MS
+        Captures.dir(context).listFiles()?.filter { it.lastModified() < oldest }?.forEach { it.delete() }
+    }
+
+    private const val CAPTURE_MAX_AGE_MS = 24L * 60 * 60 * 1000
 
     private fun createChannels(context: Context) {
         val manager = context.getSystemService<NotificationManager>() ?: return

@@ -99,6 +99,50 @@ class BillMatcherTest {
     }
 
     @Test
+    fun weakBuyListMatchLosesToMuchBetterItem() {
+        val candidates = listOf(
+            MatchCandidate("milk", "Amul Milk", true),
+            MatchCandidate("butter", "Amul Butter", false),
+        )
+        val result = BillMatcher.match("AMUL BUTTER 100G", emptyMap(), candidates)
+        assertEquals("butter", result.itemId)
+        assertEquals(MatchSource.ALL_ITEMS, result.source)
+    }
+
+    @Test
+    fun buyListMatchWinsWhenBestOverallIsBelowThreshold() {
+        val candidates = listOf(
+            MatchCandidate("milk", "Amul Milk", true),
+            MatchCandidate("cheese", "Amul Cheese Slices Pack", false),
+        )
+        val result = BillMatcher.match("AMUL MILK TAAZA 500ML", emptyMap(), candidates)
+        assertEquals("milk", result.itemId)
+        assertEquals(MatchSource.BUY_LIST, result.source)
+    }
+
+    @Test
+    fun learnKeyKeepsSizesInOneForm() {
+        assertEquals("amul butter 100g", BillMatcher.learnKey("Amul Butter 100 gm"))
+        assertEquals("coconut oil 1000ml", BillMatcher.learnKey("COCONUT OIL 1 LTR"))
+        assertEquals("atta 1500g", BillMatcher.learnKey("Atta 1.5kg"))
+        assertEquals("tomato ketchup", BillMatcher.learnKey("TOM KETCHUP"))
+    }
+
+    @Test
+    fun learnedMatchesTellSizesApart() {
+        val candidates = listOf(
+            MatchCandidate("small", "Amul Butter Small", false),
+            MatchCandidate("big", "Amul Butter Big", false),
+        )
+        val learned = mapOf(
+            BillMatcher.learnKey("AMUL BUTTER 100G") to "small",
+            BillMatcher.learnKey("AMUL BUTTER 500G") to "big",
+        )
+        assertEquals("big", BillMatcher.match("AMUL BUTTER 500 GM", learned, candidates).itemId)
+        assertEquals("small", BillMatcher.match("Amul Butter 100g", learned, candidates).itemId)
+    }
+
+    @Test
     fun learnedMatchForMissingItemIsIgnored() {
         val candidates = listOf(MatchCandidate("rice", "Sona Masoori Rice", true))
         val learned = mapOf(BillMatcher.normalize("SONA MASOORI RICE 5KG") to "deleted")

@@ -29,14 +29,12 @@
     <string name="review_manual_title">Purchase without a bill</string>
     <string name="review_body">Check each line. Change the match, fix quantity or price, make it a new product or skip it. Nothing is saved until you confirm.</string>
     <string name="review_shop">Shop</string>
-    <string name="review_shop_new">New shop: %1$s</string>
     <string name="review_shop_printed">Printed as %1$s</string>
     <string name="review_date">Date</string>
     <string name="review_total">Bill total</string>
     <string name="review_lines_total">Lines add up to %1$s</string>
     <string name="review_line_match">Matches</string>
     <string name="review_no_match">No match</string>
-    <string name="review_confidence">%1$d%% sure</string>
     <string name="review_source_learned">learned</string>
     <string name="review_source_list">on buy list</string>
     <string name="review_source_all">from items</string>
@@ -73,7 +71,6 @@
     <string name="purchase_unplanned">not planned</string>
     <string name="summary_title">Trip summary</string>
     <string name="summary_total">Total paid</string>
-    <string name="summary_saved">Saved against MRP</string>
     <string name="summary_planned_bought">Planned and bought</string>
     <string name="summary_planned_missed">Planned but missed</string>
     <string name="summary_unplanned">Bought but not planned</string>
@@ -84,6 +81,22 @@
     <string name="basis_PER_LITRE">litre</string>
     <string name="basis_PER_PIECE">piece</string>
     <string name="basis_PER_UNIT">unit</string>
+    <string name="bills_separator">" · "</string>
+    <string name="review_shop_new_name">New shop name</string>
+    <string name="review_confidence_source">%1$d%% sure · %2$s</string>
+    <string name="review_draft_lost">This review is no longer available. Scan the bill or record the purchase again.</string>
+    <string name="review_discard_title">Discard this review?</string>
+    <string name="review_discard_body">Your changes to this purchase will be lost.</string>
+    <string name="review_discard">Discard</string>
+    <string name="purchase_undoing">Undoing…</string>
+    <string name="summary_saved_value">Saved against MRP: %1$s</string>
+    <string name="summary_section_count">%1$s (%2$d)</string>
+    <string name="summary_bullet">•</string>
+    <string name="summary_amount_line">%1$s · %2$s</string>
+    <plurals name="scan_unreadable">
+        <item quantity="one">%d photo could not be read and was removed. Add it again, then read the bill.</item>
+        <item quantity="other">%d photos could not be read and were removed. Add them again, then read the bill.</item>
+    </plurals>
     <plurals name="bills_lines">
         <item quantity="one">%d item</item>
         <item quantity="other">%d items</item>

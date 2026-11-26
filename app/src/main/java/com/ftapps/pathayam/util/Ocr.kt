@@ -10,7 +10,7 @@ import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 import kotlinx.coroutines.tasks.await
 
 object Ocr {
-    suspend fun lines(context: Context, uri: Uri, page: Int = 0): List<OcrLine> {
+    suspend fun lines(context: Context, uri: Uri, page: Int = 0): List<OcrLine>? {
         val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
         return try {
             val image = InputImage.fromFilePath(context, uri)
@@ -22,8 +22,8 @@ object Ocr {
                 }
             }
         } catch (error: Exception) {
-            AppLog.w(TAG, "Text recognition failed", error)
-            emptyList()
+            AppLog.w(TAG, "Text recognition failed for photo ${page + 1}", error)
+            null
         } finally {
             recognizer.close()
         }

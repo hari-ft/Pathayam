@@ -243,6 +243,10 @@ data class PurchaseLine(
     val basis: String?,
     val previousPerUnit: Double?,
     val categoryId: String?,
+    val prevUrgent: Boolean? = null,
+    val prevClaimedBy: String? = null,
+    val prevClaimedByName: String? = null,
+    val prevInCart: Boolean? = null,
 ) {
     fun toMap(): Map<String, Any?> = mapOf(
         "itemId" to itemId,
@@ -261,6 +265,10 @@ data class PurchaseLine(
         "basis" to basis,
         "previousPerUnit" to previousPerUnit,
         "categoryId" to categoryId,
+        "prevUrgent" to prevUrgent,
+        "prevClaimedBy" to prevClaimedBy,
+        "prevClaimedByName" to prevClaimedByName,
+        "prevInCart" to prevInCart,
     )
 
     companion object {
@@ -281,6 +289,10 @@ data class PurchaseLine(
             basis = map["basis"] as? String,
             previousPerUnit = (map["previousPerUnit"] as? Number)?.toDouble(),
             categoryId = map["categoryId"] as? String,
+            prevUrgent = map["prevUrgent"] as? Boolean,
+            prevClaimedBy = map["prevClaimedBy"] as? String,
+            prevClaimedByName = map["prevClaimedByName"] as? String,
+            prevInCart = map["prevInCart"] as? Boolean,
         )
     }
 }

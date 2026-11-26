@@ -50,13 +50,16 @@ import androidx.navigation.NavHostController
 import com.ftapps.pathayam.R
 import com.ftapps.pathayam.data.Fs
 import com.ftapps.pathayam.data.SessionState
+import com.ftapps.pathayam.data.model.Category
 import com.ftapps.pathayam.data.model.PriceRecord
+import com.ftapps.pathayam.data.snapshotsFlow
 import com.ftapps.pathayam.data.model.Purchase
 import com.ftapps.pathayam.domain.money.Budget
 import com.ftapps.pathayam.domain.money.BudgetLevel
 import com.ftapps.pathayam.domain.money.PriceAnalytics
 import com.ftapps.pathayam.domain.money.PricePoint
 import com.ftapps.pathayam.domain.money.SpendAnalytics
+import com.ftapps.pathayam.log.AppLog
 import com.ftapps.pathayam.ui.bills.basisLabel
 import com.ftapps.pathayam.ui.common.EmptyState
 import com.ftapps.pathayam.ui.common.ScreenScaffold
@@ -70,7 +73,10 @@ import com.ftapps.pathayam.util.Formats
 import java.time.YearMonth
 import java.time.format.TextStyle
 import java.util.Locale
-import kotlinx.coroutines.tasks.await
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.map
+
+private const val TAG = "Money"
 
 fun PriceRecord.toPoint() = PricePoint(itemId, shopId, date, price, quantity, pricePerUnit, basis, mrp, purchaseId)
 
@@ -82,20 +88,22 @@ fun MoneyScreen(nav: NavHostController, session: SessionState.Ready) {
     var month by rememberSaveable { mutableStateOf(YearMonth.now().toString()) }
     val ym = YearMonth.parse(month)
     val purchases by produceState(initialValue = emptyList<Purchase>(), session.hid, month) {
-        value = runCatching {
-            Fs.purchases(session.hid)
-                .whereGreaterThanOrEqualTo("date", ym.atDay(1).toString())
-                .whereLessThanOrEqualTo("date", ym.atEndOfMonth().toString())
-                .get().await().documents.map(Purchase::from)
-        }.getOrDefault(emptyList())
+        Fs.purchases(session.hid)
+            .whereGreaterThanOrEqualTo("date", ym.atDay(1).toString())
+            .whereLessThanOrEqualTo("date", ym.atEndOfMonth().toString())
+            .snapshotsFlow()
+            .map { snapshot -> snapshot.documents.map(Purchase::from) }
+            .catch { error -> AppLog.w(TAG, "Could not listen to purchases", error) }
+            .collect { value = it }
     }
     val prices by produceState(initialValue = emptyList<PriceRecord>(), session.hid, month) {
-        value = runCatching {
-            Fs.prices(session.hid)
-                .whereGreaterThanOrEqualTo("date", ym.minusMonths(12).atDay(1).toString())
-                .whereLessThanOrEqualTo("date", ym.atEndOfMonth().toString())
-                .get().await().documents.map(PriceRecord::from)
-        }.getOrDefault(emptyList())
+        Fs.prices(session.hid)
+            .whereGreaterThanOrEqualTo("date", ym.minusMonths(12).atDay(1).toString())
+            .whereLessThanOrEqualTo("date", ym.atEndOfMonth().toString())
+            .snapshotsFlow()
+            .map { snapshot -> snapshot.documents.map(PriceRecord::from) }
+            .catch { error -> AppLog.w(TAG, "Could not listen to prices", error) }
+            .collect { value = it }
     }
     val spend = remember(purchases, month) {
         SpendAnalytics.month(
@@ -109,6 +117,11 @@ fun MoneyScreen(nav: NavHostController, session: SessionState.Ready) {
     val budget = Budget.status(session.household.monthlyBudget, spend.total)
     val names = remember(items) { items.associate { it.id to it.name } }
     val categoryNames = remember(categories) { categories.associate { it.id to it.name } }
+    val spendByCategory = remember(spend, categoryNames) {
+        spend.byCategory.entries
+            .groupBy({ (categoryId, _) -> categoryId?.takeIf(categoryNames::containsKey) ?: Category.OTHER_ID }, { it.value })
+            .mapValues { (_, amounts) -> amounts.sum() }
+    }
     val uncategorised = stringResource(R.string.money_uncategorised)
 
     ScreenScaffold(title = stringResource(R.string.money_title), onBack = { nav.popBackStack() }) { padding ->
@@ -151,7 +164,7 @@ fun MoneyScreen(nav: NavHostController, session: SessionState.Ready) {
                             color = Color.White,
                         )
                     }
-                    if (spend.savedVsMrp > 0) Text("${stringResource(R.string.money_saved_mrp)}: ${Formats.money(spend.savedVsMrp)}", color = Color.White)
+                    if (spend.savedVsMrp > 0) Text(stringResource(R.string.money_saved_mrp_value, Formats.money(spend.savedVsMrp)), color = Color.White)
                 }
             }
             if (spend.purchaseCount == 0) {
@@ -159,10 +172,10 @@ fun MoneyScreen(nav: NavHostController, session: SessionState.Ready) {
             } else {
                 item {
                     MoneyCard(stringResource(R.string.money_by_category)) {
-                        val entries = spend.byCategory.entries.sortedByDescending { it.value }
+                        val entries = spendByCategory.entries.sortedByDescending { it.value }
                         val max = entries.maxOfOrNull { it.value } ?: 1.0
                         entries.forEachIndexed { index, (categoryId, amount) ->
-                            BarRow(categoryId?.let(categoryNames::get) ?: uncategorised, amount, (amount / max).toFloat(), ChartPalette[index % ChartPalette.size])
+                            BarRow(categoryNames[categoryId] ?: uncategorised, amount, (amount / max).toFloat(), ChartPalette[index % ChartPalette.size])
                         }
                         if (spend.unallocated > 0.5) BarRow(stringResource(R.string.money_unallocated), spend.unallocated, (spend.unallocated / max).toFloat().coerceIn(0f, 1f), MaterialTheme.colorScheme.outline)
                     }
@@ -183,7 +196,7 @@ fun MoneyScreen(nav: NavHostController, session: SessionState.Ready) {
                 item {
                     MoneyCard(stringResource(R.string.money_rises)) {
                         rises.forEach { rise ->
-                            Row(Modifier.fillMaxWidth().clickableNav { nav.navigate(Routes.prices(rise.itemId)) }.padding(vertical = 4.dp)) {
+                            Row(Modifier.fillMaxWidth().clickableNav { nav.navigate(Routes.prices(rise.itemId)) { launchSingleTop = true } }.padding(vertical = 4.dp)) {
                                 Column(Modifier.weight(1f)) {
                                     Text(names[rise.itemId] ?: "", fontWeight = FontWeight.SemiBold)
                                     Text(
@@ -201,7 +214,7 @@ fun MoneyScreen(nav: NavHostController, session: SessionState.Ready) {
                 item {
                     MoneyCard(stringResource(R.string.money_paid_more)) {
                         paidMore.forEach { entry ->
-                            Row(Modifier.fillMaxWidth().clickableNav { nav.navigate(Routes.prices(entry.itemId)) }.padding(vertical = 4.dp)) {
+                            Row(Modifier.fillMaxWidth().clickableNav { nav.navigate(Routes.prices(entry.itemId)) { launchSingleTop = true } }.padding(vertical = 4.dp)) {
                                 Column(Modifier.weight(1f)) {
                                     Text(names[entry.itemId] ?: "", fontWeight = FontWeight.SemiBold)
                                     Text(Formats.date(entry.current.date), style = MaterialTheme.typography.bodySmall)
@@ -255,13 +268,17 @@ fun PricesScreen(nav: NavHostController, session: SessionState.Ready, itemId: St
     val shops by container.store.shops.collectAsStateWithLifecycle()
     val item = items.firstOrNull { it.id == itemId }
     val records by produceState(initialValue = emptyList<PriceRecord>(), session.hid, itemId) {
-        value = runCatching {
-            Fs.prices(session.hid).whereEqualTo("itemId", itemId).get().await().documents.map(PriceRecord::from).sortedBy { it.date }
-        }.getOrDefault(emptyList())
+        Fs.prices(session.hid).whereEqualTo("itemId", itemId)
+            .snapshotsFlow()
+            .map { snapshot -> snapshot.documents.map(PriceRecord::from).sortedBy { it.date } }
+            .catch { error -> AppLog.w(TAG, "Could not listen to item prices", error) }
+            .collect { value = it }
     }
     val shopNames = shops.associate { it.id to it.name }
     val unknownShop = stringResource(R.string.prices_unknown_shop)
-    val comparison = remember(records) { PriceAnalytics.shopComparison(records.map { it.toPoint() }) }
+    val recordPoints = remember(records) { records.map { it.toPoint() } }
+    val comparison = remember(recordPoints) { PriceAnalytics.shopComparison(recordPoints) }
+    val chartPoints = remember(recordPoints) { PriceAnalytics.chartSeries(recordPoints) }
     val chartColor = MaterialTheme.colorScheme.primary
     ScreenScaffold(title = stringResource(R.string.prices_title, item?.name.orEmpty()), onBack = { nav.popBackStack() }) { padding ->
         LazyColumn(Modifier.padding(padding).fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -269,7 +286,6 @@ fun PricesScreen(nav: NavHostController, session: SessionState.Ready, itemId: St
                 item { Text(stringResource(R.string.prices_empty), color = MaterialTheme.colorScheme.onSurfaceVariant) }
                 return@LazyColumn
             }
-            val chartPoints = records.mapNotNull { it.pricePerUnit }
             if (chartPoints.size >= 2) {
                 item {
                     Card(shape = RoundedCornerShape(22.dp)) {

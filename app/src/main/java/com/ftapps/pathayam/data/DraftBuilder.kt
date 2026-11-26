@@ -6,8 +6,10 @@ import com.ftapps.pathayam.data.model.Shop
 import com.ftapps.pathayam.domain.bill.BillMatcher
 import com.ftapps.pathayam.domain.bill.MatchCandidate
 import com.ftapps.pathayam.domain.bill.MatchSource
+import com.ftapps.pathayam.domain.bill.NameSize
 import com.ftapps.pathayam.domain.bill.ParsedBill
 import com.ftapps.pathayam.domain.units.UnitKey
+import com.ftapps.pathayam.domain.units.UnitKind
 import com.ftapps.pathayam.domain.units.Units
 import java.time.LocalDate
 
@@ -23,14 +25,14 @@ object DraftBuilder {
 
     fun knownShopNames(shops: List<Shop>): List<String> = shops.flatMap { listOf(it.name) + it.aliases }
 
-    fun fromParsed(parsed: ParsedBill, shop: Shop?, learned: Map<String, String>, items: List<Item>): BillDraft {
+    fun fromParsed(hid: String, parsed: ParsedBill, shop: Shop?, learned: Map<String, String>, items: List<Item>): BillDraft {
         val candidates = items.filter { !it.isDeleted }.map { MatchCandidate(it.id, it.name, it.onBuyList) }
         val byId = items.associateBy { it.id }
         val lines = parsed.lines.mapIndexed { index, line ->
             val match = BillMatcher.match(line.text, learned, candidates)
             val item = match.itemId?.let(byId::get)
             val parsedUnit = line.unitText?.let { Units.parseUnit(it) }
-            val unit = parsedUnit?.key ?: item?.unit ?: UnitKey.PCS.key
+            val sized = NameSize.lineQuantity(line.text, line.quantity, parsedUnit, item?.unit?.let(UnitKey::fromKey))
             DraftLine(
                 key = index.toLong(),
                 text = line.text,
@@ -38,14 +40,16 @@ object DraftBuilder {
                 suggestedItemId = match.itemId,
                 confidence = match.confidence,
                 source = match.source,
-                quantity = line.quantity,
-                unit = unit,
+                quantity = sized.quantity,
+                unit = sized.unit.key,
                 price = line.amount,
                 mrp = line.mrp,
                 newName = if (match.itemId == null) cleanName(line.text) else null,
+                unitFromBill = parsedUnit != null || sized.unit.kind != UnitKind.COUNT,
             )
         }
         return BillDraft(
+            hid = hid,
             source = Purchase.SOURCE_BILL,
             shopId = shop?.id,
             shopName = shop?.name ?: parsed.shopName.orEmpty(),
@@ -56,14 +60,21 @@ object DraftBuilder {
         )
     }
 
-    fun manual(cart: List<Item>, shops: List<Shop>): BillDraft = manualDraft(cart, usualShop(cart, shops))
+    fun manual(hid: String, cart: List<Item>, shops: List<Shop>): BillDraft = manualDraft(hid, cart, usualShop(cart, shops))
 
     private fun usualShop(cart: List<Item>, shops: List<Shop>): Shop? {
         val byId = shops.associateBy { it.id }
         return cart.firstNotNullOfOrNull { item -> item.usualShopId?.let(byId::get) }
     }
 
-    private fun manualDraft(cart: List<Item>, shop: Shop?): BillDraft = BillDraft(
+    fun shopByName(name: String, shops: List<Shop>): Shop? {
+        val wanted = name.trim()
+        if (wanted.isEmpty()) return null
+        return shops.firstOrNull { shop -> shop.name.trim().equals(wanted, ignoreCase = true) } ?: shops.firstOrNull { shop -> shop.aliases.any { it.trim().equals(wanted, ignoreCase = true) } }
+    }
+
+    private fun manualDraft(hid: String, cart: List<Item>, shop: Shop?): BillDraft = BillDraft(
+        hid = hid,
         source = Purchase.SOURCE_MANUAL,
         shopId = shop?.id,
         shopName = shop?.name.orEmpty(),

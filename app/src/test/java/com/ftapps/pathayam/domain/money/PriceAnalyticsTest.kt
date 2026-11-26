@@ -54,6 +54,21 @@ class PriceAnalyticsTest {
     }
 
     @Test
+    fun chartSeriesKeepsOnlyLatestBasisInDateOrder() {
+        val kgLate = p(date = "2026-03-01", perUnit = 90.0)
+        val piece = p(date = "2026-02-01", perUnit = 10.0, basis = "piece")
+        val kgEarly = p(date = "2026-01-01", perUnit = 80.0)
+        val unpriced = p(date = "2026-02-15", perUnit = null)
+        assertEquals(listOf(80.0, 90.0), PriceAnalytics.chartSeries(listOf(kgLate, piece, unpriced, kgEarly)))
+        assertEquals("kg", PriceAnalytics.referenceBasis(listOf(kgLate, piece, kgEarly)))
+    }
+
+    @Test
+    fun chartSeriesEmptyWithoutPerUnit() {
+        assertTrue(PriceAnalytics.chartSeries(listOf(p(date = "2026-01-01", perUnit = null))).isEmpty())
+    }
+
+    @Test
     fun priceRisesComparesLatestThisMonthWithLatestBefore() {
         val start = LocalDate.parse("2026-03-01")
         val points = listOf(

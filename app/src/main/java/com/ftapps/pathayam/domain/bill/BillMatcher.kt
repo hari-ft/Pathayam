@@ -1,5 +1,6 @@
 package com.ftapps.pathayam.domain.bill
 
+import com.ftapps.pathayam.domain.units.Units
 import java.util.Locale
 
 enum class MatchSource { LEARNED, BUY_LIST, ALL_ITEMS, NONE }
@@ -12,8 +13,7 @@ object BillMatcher {
 
     private const val BUY_LIST_THRESHOLD = 0.55
     private const val ALL_ITEMS_THRESHOLD = 0.7
-    private const val CLEAR_WIN_SCORE = 0.9
-    private const val CLEAR_WIN_MARGIN = 0.15
+    private const val BUY_LIST_MARGIN = 0.1
 
     private val abbreviations = mapOf(
         "pwd" to "powder", "pdr" to "powder",
@@ -73,29 +73,64 @@ object BillMatcher {
         return (0.7 * overlap + 0.3 * joined).coerceIn(0.0, 1.0)
     }
 
+    fun learnKey(text: String): String {
+        val lowered = text.lowercase(Locale.ROOT)
+            .replace(plural, " ")
+            .replace(sizes) { " " + sizeToken(it.value) + " " }
+            .replace(multiples, " ")
+            .replace(nonAlphanumeric, " ")
+        return lowered.split(' ')
+            .filter { it.isNotBlank() && !it.all(Char::isDigit) }
+            .map { abbreviations[it] ?: it }
+            .joinToString(" ")
+    }
+
+    fun learnedItem(lineText: String, learned: Map<String, String>): String? {
+        val sized = learnKey(lineText)
+        val plain = normalize(lineText)
+        if (sized.isEmpty() && plain.isEmpty()) return null
+        return learned[sized]
+            ?: learned[plain]
+            ?: learned.entries.firstOrNull { (key, _) -> key.none(Char::isDigit) && normalize(key) == plain }?.value
+    }
+
     fun match(lineText: String, learned: Map<String, String>, candidates: List<MatchCandidate>): MatchResult {
-        val key = normalize(lineText)
-        if (key.isNotEmpty()) {
-            val learnedId = learned[key] ?: learned.entries.firstOrNull { normalize(it.key) == key }?.value
-            if (learnedId != null && candidates.any { it.itemId == learnedId }) {
-                return MatchResult(learnedId, 1.0, MatchSource.LEARNED)
-            }
+        val learnedId = learnedItem(lineText, learned)
+        if (learnedId != null && candidates.any { it.itemId == learnedId }) {
+            return MatchResult(learnedId, 1.0, MatchSource.LEARNED)
         }
         val scored = candidates.map { it to similarity(lineText, it.name) }
         val bestBuy = scored.filter { it.first.onBuyList }.maxByOrNull { it.second }
         val bestAll = scored.maxByOrNull { it.second }
         if (bestBuy != null && bestBuy.second >= BUY_LIST_THRESHOLD) {
-            if (bestAll != null && !bestAll.first.onBuyList &&
-                bestAll.second >= CLEAR_WIN_SCORE && bestAll.second - bestBuy.second >= CLEAR_WIN_MARGIN
-            ) {
-                return MatchResult(bestAll.first.itemId, bestAll.second, MatchSource.ALL_ITEMS)
-            }
-            return MatchResult(bestBuy.first.itemId, bestBuy.second, MatchSource.BUY_LIST)
+            val bestAllClearlyBetter = bestAll != null &&
+                bestAll.second >= ALL_ITEMS_THRESHOLD &&
+                bestAll.second - bestBuy.second > BUY_LIST_MARGIN
+            if (!bestAllClearlyBetter) return MatchResult(bestBuy.first.itemId, bestBuy.second, MatchSource.BUY_LIST)
         }
         if (bestAll != null && bestAll.second >= ALL_ITEMS_THRESHOLD) {
-            return MatchResult(bestAll.first.itemId, bestAll.second, MatchSource.ALL_ITEMS)
+            val source = if (bestAll.first.onBuyList) MatchSource.BUY_LIST else MatchSource.ALL_ITEMS
+            return MatchResult(bestAll.first.itemId, bestAll.second, source)
         }
         return MatchResult(null, bestAll?.second ?: 0.0, MatchSource.NONE)
+    }
+
+    private val sizeParts = Regex("^(\\d+(?:[.,]\\d+)?)\\s*([a-z]+)$")
+
+    private fun sizeToken(size: String): String {
+        val parts = sizeParts.matchEntire(size.trim()) ?: return size.replace(Regex("\\s+"), "")
+        val amount = parts.groupValues[1].replace(',', '.').toDoubleOrNull() ?: return size.replace(Regex("\\s+"), "")
+        val (scaled, unit) = when (parts.groupValues[2]) {
+            "kg", "kgs" -> amount * 1000 to "g"
+            "g", "gm", "gms", "gr", "grm", "gram", "grams" -> amount to "g"
+            "l", "lt", "ltr", "ltrs", "litre", "litres", "liter", "liters" -> amount * 1000 to "ml"
+            "ml", "mls" -> amount to "ml"
+            "mg" -> amount to "mg"
+            "pc", "pcs", "nos", "s" -> amount to "pc"
+            "pkt", "pack" -> amount to "pack"
+            else -> amount to parts.groupValues[2]
+        }
+        return Units.format(scaled).replace('.', 'p') + unit
     }
 
     fun rank(lineText: String, candidates: List<MatchCandidate>, limit: Int = 5): List<Pair<MatchCandidate, Double>> =

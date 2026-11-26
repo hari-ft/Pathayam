@@ -40,11 +40,13 @@ data class DraftLine(
     val newName: String?,
     val newCategoryId: String = Category.OTHER_ID,
     val skip: Boolean = false,
+    val unitFromBill: Boolean = false,
 ) {
     val isNew: Boolean get() = itemId == null && newName != null
 }
 
 data class BillDraft(
+    val hid: String,
     val source: String,
     val shopId: String?,
     val shopName: String,
@@ -72,11 +74,21 @@ class PurchaseService(private val hid: String, private val actor: Actor) {
         return if (Units.convert(line.quantity, from, to) == null) LineProblem.UNIT_MISMATCH else null
     }
 
-    fun duplicateKey(draft: BillDraft): String =
-        DuplicateKey.forPurchase(draft.date, Money.toPaise(draft.effectiveTotal), draft.shopId ?: "name:" + draft.shopName.trim().lowercase())
+    private fun duplicateKey(draft: BillDraft, shopRef: String): String =
+        DuplicateKey.forPurchase(draft.date, Money.toPaise(draft.effectiveTotal), shopRef)
 
-    suspend fun duplicateExists(draft: BillDraft): Boolean = withTimeoutOrNull(8_000) {
-        Fs.purchases(hid).whereEqualTo("duplicateKey", duplicateKey(draft)).limit(1).get().await().isEmpty.not()
+    private fun nameShopRef(draft: BillDraft): String = "name:" + draft.shopName.trim().lowercase()
+
+    private fun existingShop(draft: BillDraft, shops: List<Shop>): Shop? =
+        draft.shopId?.let { id -> shops.firstOrNull { it.id == id } } ?: DraftBuilder.shopByName(draft.shopName, shops)
+
+    fun duplicateKeys(draft: BillDraft, shops: List<Shop>): List<String> {
+        val shopId = draft.shopId ?: existingShop(draft, shops)?.id
+        return listOfNotNull(shopId?.let { duplicateKey(draft, it) }, duplicateKey(draft, nameShopRef(draft))).distinct()
+    }
+
+    suspend fun duplicateExists(draft: BillDraft, shops: List<Shop>): Boolean = withTimeoutOrNull(8_000) {
+        Fs.purchases(hid).whereIn("duplicateKey", duplicateKeys(draft, shops)).limit(1).get().await().isEmpty.not()
     } ?: false
 
     suspend fun learnedMatches(shopId: String?): Map<String, String> {
@@ -150,17 +162,18 @@ class PurchaseService(private val hid: String, private val actor: Actor) {
         val core = mutableListOf<Op>()
         val extra = mutableListOf<Op>()
 
-        val shopId = draft.shopId ?: run {
+        val knownShop = existingShop(draft, shops)
+        val shopId = draft.shopId ?: knownShop?.id ?: run {
             val ref = Fs.shops(hid).document()
-            val aliases = listOfNotNull(draft.printedShopName?.takeIf { !it.equals(draft.shopName, ignoreCase = true) })
+            val aliases = listOfNotNull(draft.printedShopName?.trim()?.takeIf { it.isNotEmpty() && !it.equals(draft.shopName.trim(), ignoreCase = true) })
             core += Op(1) { it.set(ref, mapOf("name" to draft.shopName.trim(), "aliases" to aliases)) }
             ref.id
         }
-        if (draft.shopId != null && draft.printedShopName != null) {
-            val shop = shops.firstOrNull { it.id == draft.shopId }
-            if (shop != null && !shop.name.equals(draft.printedShopName, ignoreCase = true) && shop.aliases.none { it.equals(draft.printedShopName, ignoreCase = true) }) {
-                core += Op(1) { it.update(Fs.shops(hid).document(shop.id), "aliases", FieldValue.arrayUnion(draft.printedShopName)) }
-            }
+        val printed = draft.printedShopName?.trim()?.takeIf { it.isNotEmpty() }
+        if (knownShop != null && printed != null &&
+            !knownShop.name.trim().equals(printed, ignoreCase = true) && knownShop.aliases.none { it.trim().equals(printed, ignoreCase = true) }
+        ) {
+            core += Op(1) { it.update(Fs.shops(hid).document(knownShop.id), "aliases", FieldValue.arrayUnion(printed)) }
         }
 
         val resolved = activeLines.map { resolve(it, items, itemActions) }
@@ -218,11 +231,11 @@ class PurchaseService(private val hid: String, private val actor: Actor) {
                 "purchaseId" to purchaseRef.id,
             )
             extra += Op(1) { it.set(Fs.prices(hid).document(priceId(purchaseRef.id, index)), priceData) }
-            val normalized = BillMatcher.normalize(line.text)
+            val learnKey = BillMatcher.learnKey(line.text)
             val corrected = line.itemId != line.suggestedItemId || r.existing == null
-            if (draft.source == Purchase.SOURCE_BILL && corrected && normalized.isNotBlank()) {
-                val matchRef = Fs.billMatches(hid).document(matchId(shopId, normalized))
-                extra += Op(1) { it.set(matchRef, mapOf("shopId" to shopId, "text" to normalized, "itemId" to r.itemId)) }
+            if (draft.source == Purchase.SOURCE_BILL && corrected && learnKey.isNotBlank()) {
+                val matchRef = Fs.billMatches(hid).document(matchId(shopId, learnKey))
+                extra += Op(1) { it.set(matchRef, mapOf("shopId" to shopId, "text" to learnKey, "itemId" to r.itemId)) }
             }
             lines += PurchaseLine(
                 itemId = r.itemId,
@@ -236,6 +249,10 @@ class PurchaseService(private val hid: String, private val actor: Actor) {
                 stockDelta = r.delta,
                 prevOnBuyList = r.existing?.onBuyList ?: false,
                 prevNeeded = r.existing?.neededQuantity ?: 0.0,
+                prevUrgent = r.existing?.urgent ?: false,
+                prevClaimedBy = r.existing?.claimedBy,
+                prevClaimedByName = r.existing?.claimedByName,
+                prevInCart = r.existing?.inCart ?: false,
                 newItem = r.existing == null,
                 perUnit = r.unitPrice?.value,
                 basis = r.unitPrice?.basis?.name,
@@ -246,21 +263,22 @@ class PurchaseService(private val hid: String, private val actor: Actor) {
         val boughtIds = resolved.mapTo(HashSet()) { it.itemId }
         val missed = allItems.filter { it.onBuyList && !it.isDeleted && !it.archived && it.id !in boughtIds }
             .map { mapOf("itemId" to it.id, "name" to it.name) }
+        val shopName = knownShop?.name?.trim() ?: draft.shopName.trim()
         val purchaseData = mapOf(
             "date" to dateText,
             "shopId" to shopId,
-            "shopName" to draft.shopName.trim(),
+            "shopName" to shopName,
             "total" to draft.effectiveTotal,
             "source" to draft.source,
             "addedBy" to actor.uid,
             "addedByName" to actor.name,
-            "duplicateKey" to duplicateKey(draft),
+            "duplicateKey" to duplicateKey(draft, shopId),
             "lines" to lines.map { it.toMap() },
             "missed" to missed,
             "at" to FieldValue.serverTimestamp(),
         )
         core += Op(1) { it.set(purchaseRef, purchaseData) }
-        core += Op(1) { ActivityLog.add(it, hid, actor, ActivityLog.PURCHASE_SAVED, draft.shopName) }
+        core += Op(1) { ActivityLog.add(it, hid, actor, ActivityLog.PURCHASE_SAVED, shopName) }
 
         val batches = OpBatches.split(core, extra, MAX_BATCH_OPS) { it.size }
         batches.forEachIndexed { index, ops ->
@@ -291,15 +309,26 @@ class PurchaseService(private val hid: String, private val actor: Actor) {
                     val snapshot = snapshots.getValue(itemId)
                     if (!snapshot.exists()) return@forEach
                     val delta = itemLines.sumOf { it.stockDelta }
-                    val update = hashMapOf<String, Any?>("quantity" to FieldValue.increment(-delta), "updated" to FieldValue.serverTimestamp())
+                    val before = snapshot.dblOr("quantity").coerceAtLeast(0.0)
+                    val after = (before - delta).coerceAtLeast(0.0)
+                    val update = hashMapOf<String, Any?>("quantity" to after, "updated" to FieldValue.serverTimestamp())
                     itemLines.firstOrNull { it.planned }?.let { planned ->
                         update["onBuyList"] = planned.prevOnBuyList
                         update["neededQuantity"] = planned.prevNeeded
+                        if (planned.prevUrgent != null) {
+                            update["urgent"] = planned.prevUrgent
+                            update["claimedBy"] = planned.prevClaimedBy
+                            update["claimedByName"] = planned.prevClaimedByName
+                        }
                     }
+                    itemLines.firstNotNullOfOrNull { it.prevInCart }?.let { update["inCart"] = it }
+                    val createdHere = itemLines.all { it.newItem }
+                    val removeCreated = createdHere && after <= EMPTY_STOCK && snapshot.getBoolean("onBuyList") != true && snapshot.get("deletedAt") == null
+                    if (removeCreated) update["deletedAt"] = FieldValue.serverTimestamp()
                     transaction.update(snapshot.reference, update)
-                    val before = snapshot.dblOr("quantity").coerceAtLeast(0.0)
-                    val change = FieldChange("quantity", Units.format(before), Units.format((before - delta).coerceAtLeast(0.0)))
+                    val change = FieldChange("quantity", Units.format(before), Units.format(after))
                     transaction.set(Fs.history(hid, itemId).document(), itemActions.historyData(ItemActions.HISTORY_PURCHASE_UNDONE, listOf(change)))
+                    if (removeCreated) transaction.set(Fs.history(hid, itemId).document(), itemActions.historyData(ItemActions.HISTORY_DELETED))
                 }
                 priceRefs.forEach { transaction.delete(it) }
                 transaction.delete(purchaseRef)
@@ -325,5 +354,6 @@ class PurchaseService(private val hid: String, private val actor: Actor) {
         const val TAG = "Purchases"
         const val MAX_BATCH_OPS = 450
         const val UNDO_TIMEOUT_MS = 20_000L
+        const val EMPTY_STOCK = 0.0001
     }
 }
