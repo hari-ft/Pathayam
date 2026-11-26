@@ -23,6 +23,8 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.onStart
+import kotlinx.coroutines.flow.retryWhen
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
@@ -59,9 +61,11 @@ class SessionManager(
         if (state is AuthState.SignedIn) {
             profiles.profile(state.uid)
                 .map<UserProfile?, Pair<AuthState, UserProfile?>> { state to it }
-                .catch { error ->
-                    AppLog.w(TAG, "Profile listener failed", error)
+                .retryWhen { error, attempt ->
+                    AppLog.w(TAG, "Profile listener failed, retrying", error)
                     emit(state to null)
+                    delay(minOf(PROFILE_RETRY_MAX_MS, PROFILE_RETRY_BASE_MS * (attempt + 1)))
+                    true
                 }
         } else {
             flowOf(state to null)
@@ -102,9 +106,19 @@ class SessionManager(
             } else {
                 SessionState.Ready(authState, profile, Household.from(householdDoc), members)
             }
-        }.onStart { emit(SessionState.Loading) }.catch { error ->
+        }.onStart { emit(SessionState.Loading) }.retryWhen { error, attempt ->
+            val denied = error is FirebaseFirestoreException && error.isPermissionDenied()
+            if (denied && attempt < HOUSEHOLD_RETRIES) {
+                AppLog.w(TAG, "Household not readable yet, retrying")
+                emit(SessionState.Loading)
+                delay(HOUSEHOLD_RETRY_BASE_MS * (attempt + 1))
+                true
+            } else {
+                false
+            }
+        }.catch { error ->
             if (error is FirebaseFirestoreException && error.isPermissionDenied()) {
-                onLostAccess(profile, hid)
+                pruneIfStale(profile.uid, hid)
             } else {
                 AppLog.e(TAG, "Household listener failed", error)
             }
@@ -152,11 +166,7 @@ class SessionManager(
     }
 
     private fun onLostAccess(profile: UserProfile, hid: String) {
-        scope.launch {
-            AppLog.w(TAG, "Lost access to a household, removing it from the profile")
-            profiles.removeHousehold(profile.uid, hid)
-            if (prefs.lastHouseholdNow() == hid) prefs.setLastHousehold(null)
-        }
+        scope.launch { pruneIfStale(profile.uid, hid) }
     }
 
     suspend fun switchTo(hid: String) {
@@ -168,5 +178,9 @@ class SessionManager(
 
     private companion object {
         const val TAG = "Session"
+        const val PROFILE_RETRY_BASE_MS = 2_000L
+        const val PROFILE_RETRY_MAX_MS = 30_000L
+        const val HOUSEHOLD_RETRIES = 5L
+        const val HOUSEHOLD_RETRY_BASE_MS = 1_000L
     }
 }
