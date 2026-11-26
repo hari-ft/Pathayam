@@ -10,6 +10,8 @@
     <string name="home_out_of_stock">Out of stock</string>
     <string name="home_urgent">Urgent</string>
     <string name="home_open_list">Open buy list</string>
+    <string name="home_urgent_line">• %1$s – %2$s</string>
+    <string name="home_bullet_line">• %1$s</string>
     <string name="home_due">Due soon</string>
     <string name="home_open_trackers">Open trackers</string>
     <string name="reminder_refill_due">%1$s refill due %2$s</string>

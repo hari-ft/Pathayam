@@ -8,8 +8,8 @@
     {
       "type": "AAD",
       "audience": {
-        "type": "PersonalMicrosoftAccount",
-        "tenant_id": "consumers"
+        "type": "AzureADandPersonalMicrosoftAccount",
+        "tenant_id": "common"
       },
       "default": true
     }

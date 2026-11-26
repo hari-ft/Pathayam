@@ -1,9 +1,5 @@
 package com.ftapps.pathayam.ui.settings
 
-import android.Manifest
-import android.os.Build
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.StringRes
 import androidx.biometric.BiometricManager
 import androidx.compose.foundation.layout.Arrangement
@@ -61,7 +57,7 @@ fun SettingsScreen(nav: NavHostController, session: SessionState.Ready) {
             BiometricManager.Authenticators.BIOMETRIC_WEAK or BiometricManager.Authenticators.DEVICE_CREDENTIAL,
         ) == BiometricManager.BIOMETRIC_SUCCESS
     }
-    val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
+    val notifications = rememberNotificationAccess()
 
     ScreenScaffold(title = stringResource(R.string.settings_title), onBack = { nav.popBackStack() }) { padding ->
         Column(
@@ -101,11 +97,11 @@ fun SettingsScreen(nav: NavHostController, session: SessionState.Ready) {
                     )
                 }
             }
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            if (!notifications.allowed) {
                 HorizontalDivider(Modifier.padding(vertical = 8.dp))
                 SectionHeader(R.string.settings_notifications)
                 OutlinedButton(
-                    onClick = { notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS) },
+                    onClick = notifications.request,
                     modifier = Modifier.padding(horizontal = 16.dp),
                 ) { Text(stringResource(R.string.settings_allow_notifications)) }
             }
@@ -137,7 +133,7 @@ fun SettingsScreen(nav: NavHostController, session: SessionState.Ready) {
                     )
                 }
             }
-            OutlinedButton(onClick = { nav.navigate(Routes.APP_LOG) }, modifier = Modifier.padding(16.dp)) {
+            OutlinedButton(onClick = { nav.navigate(Routes.APP_LOG) { launchSingleTop = true } }, modifier = Modifier.padding(16.dp)) {
                 Text(stringResource(R.string.more_app_log))
             }
         }

@@ -39,6 +39,8 @@ import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavHostController
@@ -59,9 +61,10 @@ import com.ftapps.pathayam.ui.main.BottomTabs
 import com.ftapps.pathayam.ui.main.HouseholdTopBar
 import com.ftapps.pathayam.ui.main.Routes
 import com.ftapps.pathayam.ui.main.SyncBanner
+import com.ftapps.pathayam.ui.main.navigateTab
+import com.ftapps.pathayam.ui.trackers.rememberToday
 import com.ftapps.pathayam.ui.theme.BrandGradient
 import com.ftapps.pathayam.util.Formats
-import java.time.LocalDate
 import java.time.YearMonth
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
@@ -93,9 +96,10 @@ fun HomeScreen(nav: NavHostController, session: SessionState.Ready) {
     val onList = items.filter { it.onBuyList && !it.archived }
     val urgent = onList.filter { it.urgent }
     val outOfStock = items.count { !it.archived && it.quantity <= 0 }
-    val reminders = remember(refills, appliances, loans) {
+    val today = rememberToday()
+    val reminders = remember(refills, appliances, loans, today) {
         ReminderPlanner.plan(
-            LocalDate.now(),
+            today,
             refills.map { RefillInfo(it.id, it.name, it.lastRefill, it.gapDays) },
             appliances.map { ApplianceInfo(it.id, it.name, it.warrantyEnd, it.nextService) },
             loans.map { LoanInfo(it.id, it.what, it.withWhom, it.lent, it.date, it.returned) },
@@ -103,8 +107,8 @@ fun HomeScreen(nav: NavHostController, session: SessionState.Ready) {
     }
     Scaffold(
         topBar = {
-            HouseholdTopBar(session, stringResource(R.string.home_greeting, session.profile.name.substringBefore(' ')), onAddHousehold = { nav.navigate(Routes.HOUSEHOLD_ADD) }) {
-                IconButton(onClick = { nav.navigate(Routes.SEARCH) }) { Icon(Icons.Default.Search, contentDescription = stringResource(R.string.action_search)) }
+            HouseholdTopBar(session, stringResource(R.string.home_greeting, session.profile.name.substringBefore(' ')), onAddHousehold = { nav.navigateTab(Routes.HOUSEHOLD_ADD) }) {
+                IconButton(onClick = { nav.navigateTab(Routes.SEARCH) }) { Icon(Icons.Default.Search, contentDescription = stringResource(R.string.action_search)) }
             }
         },
         bottomBar = { BottomTabs(nav) },
@@ -132,31 +136,34 @@ fun HomeScreen(nav: NavHostController, session: SessionState.Ready) {
                                 style = MaterialTheme.typography.bodyMedium,
                             )
                         } else if (session.isOwner) {
-                            TextButton(onClick = { nav.navigate(Routes.HOUSEHOLD) }) { Text(stringResource(R.string.home_set_budget), color = Color.White) }
+                            TextButton(onClick = { nav.navigateTab(Routes.HOUSEHOLD) }) { Text(stringResource(R.string.home_set_budget), color = Color.White) }
                         }
                     }
                 }
             }
             item {
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    QuickAction(painterResource(R.drawable.ic_receipt), stringResource(R.string.home_scan_bill), MaterialTheme.colorScheme.primaryContainer, Modifier.weight(1f)) { nav.navigate(Routes.SCAN) }
-                    QuickAction(rememberVectorPainter(Icons.Default.Add), stringResource(R.string.items_add), MaterialTheme.colorScheme.secondaryContainer, Modifier.weight(1f)) { nav.navigate(Routes.itemNew()) }
-                    QuickAction(painterResource(R.drawable.ic_cart), stringResource(R.string.buy_shopping_mode), MaterialTheme.colorScheme.tertiaryContainer, Modifier.weight(1f)) { nav.navigate(Routes.SHOPPING) }
+                    QuickAction(painterResource(R.drawable.ic_receipt), stringResource(R.string.home_scan_bill), MaterialTheme.colorScheme.primaryContainer, Modifier.weight(1f)) { nav.navigate(Routes.SCAN) { launchSingleTop = true } }
+                    QuickAction(rememberVectorPainter(Icons.Default.Add), stringResource(R.string.items_add), MaterialTheme.colorScheme.secondaryContainer, Modifier.weight(1f)) { nav.navigate(Routes.itemNew()) { launchSingleTop = true } }
+                    QuickAction(painterResource(R.drawable.ic_cart), stringResource(R.string.buy_shopping_mode), MaterialTheme.colorScheme.tertiaryContainer, Modifier.weight(1f)) { nav.navigate(Routes.SHOPPING) { launchSingleTop = true } }
                 }
             }
             item {
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    StatCard(stringResource(R.string.home_to_buy), onList.size.toString(), Modifier.weight(1f)) { nav.navigate(Routes.BUY) }
-                    StatCard(stringResource(R.string.home_out_of_stock), outOfStock.toString(), Modifier.weight(1f)) { nav.navigate(Routes.ITEMS) }
+                    StatCard(stringResource(R.string.home_to_buy), onList.size.toString(), Modifier.weight(1f)) { nav.navigateTab(Routes.BUY) }
+                    StatCard(stringResource(R.string.home_out_of_stock), outOfStock.toString(), Modifier.weight(1f)) { nav.navigateTab(Routes.ITEMS) }
                 }
             }
             if (urgent.isNotEmpty()) {
                 item {
                     DashCard(stringResource(R.string.home_urgent), MaterialTheme.colorScheme.errorContainer) {
                         urgent.take(6).forEach { item ->
-                            Text("• ${item.name} – ${Formats.quantity(item.neededQuantity, item.unit)}", style = MaterialTheme.typography.bodyMedium)
+                            Text(
+                                stringResource(R.string.home_urgent_line, item.name, Formats.quantity(item.neededQuantity, item.unit)),
+                                style = MaterialTheme.typography.bodyMedium,
+                            )
                         }
-                        TextButton(onClick = { nav.navigate(Routes.BUY) }) { Text(stringResource(R.string.home_open_list)) }
+                        TextButton(onClick = { nav.navigateTab(Routes.BUY) }) { Text(stringResource(R.string.home_open_list)) }
                     }
                 }
             }
@@ -171,9 +178,9 @@ fun HomeScreen(nav: NavHostController, session: SessionState.Ready) {
                                 ReminderKind.SERVICE_DUE -> stringResource(R.string.reminder_service, reminder.name, Formats.date(reminder.dueDate))
                                 ReminderKind.LOAN_OPEN -> stringResource(R.string.reminder_loan, reminder.name)
                             }
-                            Text("• $label", style = MaterialTheme.typography.bodyMedium)
+                            Text(stringResource(R.string.home_bullet_line, label), style = MaterialTheme.typography.bodyMedium)
                         }
-                        TextButton(onClick = { nav.navigate(Routes.TRACKERS) }) { Text(stringResource(R.string.home_open_trackers)) }
+                        TextButton(onClick = { nav.navigateTab(Routes.TRACKERS) }) { Text(stringResource(R.string.home_open_trackers)) }
                     }
                 }
             }
@@ -186,7 +193,14 @@ private fun QuickAction(icon: Painter, label: String, color: Color, modifier: Mo
     Card(onClick = onClick, modifier = modifier, shape = RoundedCornerShape(22.dp), colors = CardDefaults.cardColors(containerColor = color)) {
         Column(Modifier.fillMaxWidth().padding(vertical = 16.dp, horizontal = 8.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Icon(icon, contentDescription = null, modifier = Modifier.size(28.dp))
-            Text(label, style = MaterialTheme.typography.labelLarge, maxLines = 1)
+            Text(
+                label,
+                style = MaterialTheme.typography.labelLarge,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.Center,
+                minLines = 2,
+            )
         }
     }
 }

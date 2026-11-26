@@ -22,6 +22,7 @@ import com.ftapps.pathayam.PathayamApp
 import com.ftapps.pathayam.R
 import com.ftapps.pathayam.data.Fs
 import com.ftapps.pathayam.data.backup.BackupService
+import com.ftapps.pathayam.data.onedrive.OneDriveAdminConsentRequired
 import com.ftapps.pathayam.data.onedrive.OneDriveReconnectRequired
 import com.ftapps.pathayam.data.strList
 import com.ftapps.pathayam.data.strOr
@@ -54,6 +55,8 @@ class BackupWorker(context: Context, params: WorkerParameters) : CoroutineWorker
                     AppLog.i(TAG, "Daily backup uploaded")
                 } catch (exception: OneDriveReconnectRequired) {
                     throw exception
+                } catch (exception: OneDriveAdminConsentRequired) {
+                    AppLog.w(TAG, "Daily backup blocked until an administrator approves the app")
                 } catch (exception: CancellationException) {
                     throw exception
                 } catch (exception: Exception) {

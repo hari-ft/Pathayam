@@ -10,6 +10,8 @@ import com.ftapps.pathayam.data.toTimestamp
 import com.ftapps.pathayam.domain.cleanup.BinItem
 import com.ftapps.pathayam.domain.cleanup.CleanupPlanner
 import com.ftapps.pathayam.log.AppLog
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.firestore.DocumentReference
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FieldPath
 import com.google.firebase.firestore.FirebaseFirestoreException
@@ -94,23 +96,30 @@ object CleanupService {
         val snapshot = Fs.items(hid).whereNotEqualTo("deletedAt", null).get(Source.SERVER).await()
         val expired = CleanupPlanner.expiredBinItems(binItems(snapshot.documents), now, recycleBinDays)
         if (expired.isEmpty()) return 0
+        val uid = FirebaseAuth.getInstance().currentUser?.uid ?: return 0
+        val isOwner = Fs.household(hid).get(Source.SERVER).await().getString("ownerId") == uid
         var removed = 0
+        var skipped = 0
         var failure: Exception? = null
         expired.chunked(ITEMS_PER_BATCH).forEach { chunk ->
             val fresh = Fs.items(hid).whereIn(FieldPath.documentId(), chunk).get(Source.SERVER).await().documents
             val stillExpired = CleanupPlanner.expiredBinItems(binItems(fresh), now, recycleBinDays).toSet()
-            val docs = fresh.filter { it.id in stillExpired }
-            if (docs.isEmpty()) return@forEach
+            val plans = fresh.filter { it.id in stillExpired }.mapNotNull { doc ->
+                val plan = purgePlan(hid, doc, uid, isOwner)
+                if (plan == null) skipped++
+                plan
+            }
+            if (plans.isEmpty()) return@forEach
             try {
-                commit(deleteBatch(hid, docs))
-                removed += docs.size
+                commitAll(plans.flatten())
+                removed += plans.size
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
                 AppLog.w(TAG, "Bin batch failed, retrying one item at a time", error)
-                docs.forEach { doc ->
+                plans.forEach { plan ->
                     try {
-                        commit(deleteBatch(hid, listOf(doc)))
+                        commitAll(plan)
                         removed += 1
                     } catch (itemError: CancellationException) {
                         throw itemError
@@ -125,6 +134,7 @@ object CleanupService {
                 }
             }
         }
+        if (skipped > 0) AppLog.i(TAG, "Left $skipped bin items for the owner because they have other members' comments")
         failure?.let { throw it }
         return removed
     }
@@ -132,12 +142,21 @@ object CleanupService {
     private fun binItems(docs: List<DocumentSnapshot>): List<BinItem> =
         docs.mapNotNull { doc -> doc.instant("deletedAt")?.let { BinItem(doc.id, it) } }
 
-    private fun deleteBatch(hid: String, docs: List<DocumentSnapshot>): WriteBatch {
-        val batch = Fs.db.batch()
-        docs.forEach { doc ->
-            batch.delete(Fs.items(hid).document(doc.id))
-            if (doc.bool("hasThumbnail")) batch.delete(Fs.thumbs(hid).document(doc.id))
+    private suspend fun purgePlan(hid: String, doc: DocumentSnapshot, uid: String, isOwner: Boolean): List<DocumentReference>? {
+        val comments = Fs.comments(hid, doc.id).get(Source.SERVER).await().documents
+        if (!isOwner && comments.any { it.getString("by") != uid }) return null
+        val refs = ArrayList<DocumentReference>(comments.size + 2)
+        comments.forEach { refs += it.reference }
+        if (doc.bool("hasThumbnail")) refs += Fs.thumbs(hid).document(doc.id)
+        refs += Fs.items(hid).document(doc.id)
+        return refs
+    }
+
+    private suspend fun commitAll(refs: List<DocumentReference>) {
+        refs.chunked(BATCH_LIMIT).forEach { group ->
+            val batch = Fs.db.batch()
+            group.forEach { batch.delete(it) }
+            commit(batch)
         }
-        return batch
     }
 }

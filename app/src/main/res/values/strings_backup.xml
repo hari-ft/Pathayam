@@ -60,11 +60,20 @@
     <string name="backup_restore_done_title">Restore complete</string>
     <string name="backup_restore_done_body">The household now matches the backup. Everyone sees the change on their phones.</string>
     <string name="backup_restore_failed_title">Restore did not finish</string>
-    <string name="backup_restore_failed_note">A safety backup of the data before the restore is kept on this phone and, when connected, in OneDrive. Try the restore again once you are online.</string>
+    <string name="backup_restore_failed_body">%1$s\n\n%2$s</string>
+    <string name="backup_restore_failed_unchanged">No data was changed. Try the restore again once you are online.</string>
+    <string name="backup_restore_failed_safety_phone">Some data may already be replaced. Your data from before the restore was saved on this phone as %1$s. It is listed under Safety backups on this screen, where you can restore it.</string>
+    <string name="backup_restore_failed_safety_onedrive">Some data may already be replaced. Your data from before the restore was saved on this phone and in OneDrive\'s app folder under %1$s, as %2$s. It is listed under Safety backups on this screen, where you can restore it.</string>
+    <string name="backup_restore_safety_action">Restore safety backup</string>
+    <string name="backup_safety_title">Safety backups</string>
+    <string name="backup_safety_body">Taken on this phone before every restore. The last three are kept.</string>
+    <string name="backup_safety_empty">No safety backups on this phone yet.</string>
+    <string name="backup_source_safety">Safety backup</string>
 
     <string name="backup_error_not_backup">This file is not a Pathayam backup.</string>
     <string name="backup_error_newer">This backup was made by a newer version of Pathayam. Update the app and try again.</string>
     <string name="backup_error_corrupt">This backup file is damaged and cannot be read.</string>
+    <string name="backup_error_admin_consent">This work or school account needs an administrator to approve Pathayam before it can use OneDrive. Ask your IT admin to grant consent, or connect a personal Microsoft account.</string>
     <string name="backup_error_reconnect">OneDrive needs you to sign in again.</string>
     <string name="backup_error_onedrive">Could not reach OneDrive. Check the connection and try again.</string>
     <string name="backup_error_offline">You seem to be offline. Connect to the internet and try again.</string>
