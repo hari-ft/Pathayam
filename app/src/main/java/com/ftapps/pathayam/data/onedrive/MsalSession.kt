@@ -1,5 +1,6 @@
 package com.ftapps.pathayam.data.onedrive
 
+import com.microsoft.identity.client.AcquireTokenParameters
 import android.app.Activity
 import android.content.Context
 import com.ftapps.pathayam.R
@@ -47,7 +48,7 @@ internal class MsalSession(context: Context) {
         }
     }
 
-    suspend fun signIn(activity: Activity) {
+    suspend fun signIn(activity: Activity, kind: MicrosoftAccountKind = MicrosoftAccountKind.ANY) {
         val app = application()
         val existing = runCatching { currentAccount() }.getOrNull()
         suspendCancellableCoroutine { continuation ->
@@ -72,16 +73,28 @@ internal class MsalSession(context: Context) {
                     if (continuation.isActive) continuation.resumeWithException(OneDriveSignInCancelled())
                 }
             }
-            val parameters = SignInParameters.builder()
-                .withActivity(activity)
-                .withScopes(SCOPES)
-                .withPrompt(if (existing == null) Prompt.SELECT_ACCOUNT else Prompt.LOGIN)
-                .withCallback(callback)
-                .build()
+            val authority = kind.authority
             ExternalActivityGuard.markLaunching()
-            if (existing == null) app.signIn(parameters) else app.signInAgain(parameters)
+            if (existing == null && authority != null) {
+                val parameters = AcquireTokenParameters.Builder()
+                    .startAuthorizationFromActivity(activity)
+                    .fromAuthority(authority)
+                    .withScopes(SCOPES.toList())
+                    .withPrompt(Prompt.SELECT_ACCOUNT)
+                    .withCallback(callback)
+                    .build()
+                app.acquireToken(parameters)
+            } else {
+                val parameters = SignInParameters.builder()
+                    .withActivity(activity)
+                    .withScopes(SCOPES)
+                    .withPrompt(if (existing == null) Prompt.SELECT_ACCOUNT else Prompt.LOGIN)
+                    .withCallback(callback)
+                    .build()
+                if (existing == null) app.signIn(parameters) else app.signInAgain(parameters)
+            }
         }
-        AppLog.i(TAG, "Microsoft account connected")
+        AppLog.i(TAG, "Microsoft account connected (${kind.name.lowercase()})")
     }
 
     suspend fun signOut() {

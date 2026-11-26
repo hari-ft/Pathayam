@@ -1,5 +1,7 @@
 package com.ftapps.pathayam.ui.home
 
+import com.ftapps.pathayam.ui.main.navigateSingle
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -111,10 +113,15 @@ fun HomeScreen(nav: NavHostController, session: SessionState.Ready) {
             item { SyncBanner() }
             item {
                 Box(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(BrandGradient).padding(20.dp),
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(BrandGradient)
+                        .clickable { nav.navigateSingle(Routes.monthPurchases(YearMonth.now())) }
+                        .padding(20.dp),
                 ) {
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text(stringResource(R.string.home_month_spent), color = Color.White.copy(alpha = 0.85f), style = MaterialTheme.typography.labelLarge)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(stringResource(R.string.home_month_spent), color = Color.White.copy(alpha = 0.85f), style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f))
+                            Text(stringResource(R.string.home_month_see_all), color = Color.White, style = MaterialTheme.typography.labelLarge)
+                        }
                         Text(Formats.money(spent), color = Color.White, style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Bold)
                         if (budget.level != BudgetLevel.NONE) {
                             LinearProgressIndicator(

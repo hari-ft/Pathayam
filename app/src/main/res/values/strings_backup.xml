@@ -10,7 +10,9 @@
     <string name="backup_status_connected">Connected</string>
     <string name="backup_status_not_connected">Not connected</string>
     <string name="backup_connect_note">Connect a Microsoft account once. Pathayam can see only its own app folder, nothing else in your OneDrive.</string>
-    <string name="backup_connect">Connect OneDrive</string>
+    <string name="backup_connect_personal">Connect personal account (Outlook, Hotmail)</string>
+    <string name="backup_connect_work">Connect work or school account (Exchange Online)</string>
+    <string name="backup_connect_work_note">Work and school accounts are Microsoft 365 accounts. Some organisations need their IT admin to approve Pathayam first.</string>
     <string name="backup_connected_message">OneDrive connected</string>
     <string name="backup_disconnected_message">OneDrive disconnected</string>
     <string name="backup_connect_cancelled">Sign-in was cancelled</string>
@@ -24,8 +26,6 @@
     <string name="backup_last_never">No backup from this phone yet</string>
     <string name="backup_now">Back up now</string>
     <string name="backup_done_message">Backup uploaded to OneDrive</string>
-    <string name="backup_daily">Daily backup</string>
-    <string name="backup_daily_note">Runs once a day when the phone is online. The last ten backups are kept and older ones are deleted.</string>
     <string name="backup_list_title">Backups in OneDrive</string>
     <string name="backup_list_empty">No backups yet. Tap Back up now to make the first one.</string>
     <string name="backup_refresh">Refresh</string>
@@ -66,7 +66,7 @@
     <string name="backup_restore_failed_safety_onedrive">Some data may already be replaced. Your data from before the restore was saved on this phone and in OneDrive\'s app folder under %1$s, as %2$s. It is listed under Safety backups on this screen, where you can restore it.</string>
     <string name="backup_restore_safety_action">Restore safety backup</string>
     <string name="backup_safety_title">Safety backups</string>
-    <string name="backup_safety_body">Taken on this phone before every restore. The last three are kept.</string>
+    <string name="backup_safety_body">Taken on this phone before every restore, and copied to OneDrive when connected.</string>
     <string name="backup_safety_empty">No safety backups on this phone yet.</string>
     <string name="backup_source_safety">Safety backup</string>
 
@@ -83,5 +83,31 @@
     <string name="backup_error_generic">Something went wrong. Please try again.</string>
 
     <string name="backup_notify_reconnect_title">Backups paused</string>
-    <string name="backup_notify_reconnect_body">Sign in to OneDrive again to resume daily backups.</string>
+    <string name="backup_notify_reconnect_body">Sign in to OneDrive again to resume automatic backups.</string>
+    <string name="backup_auto_title">Automatic backup</string>
+    <string name="backup_how_often">How often</string>
+    <string name="backup_time">Time</string>
+    <string name="backup_keep_for">Keep backups for</string>
+    <string name="backup_auto_note">Runs around this time when the phone is online and the battery is not low, so it can be a little late. The newest backup is always kept.</string>
+    <string name="backup_auto_off_note">Automatic backups are off. Use Back up now, or pick how often above. Old backups are still removed after the keep period.</string>
+    <string name="backup_every_off">Off</string>
+    <string name="backup_every_day">Every day</string>
+    <string name="backup_every_week">Every week</string>
+    <string name="backup_every_month">Every 30 days</string>
+    <plurals name="backup_every_days">
+        <item quantity="one">Every %d day</item>
+        <item quantity="other">Every %d days</item>
+    </plurals>
+    <string name="backup_keep_forever">Forever</string>
+    <string name="backup_keep_week">1 week</string>
+    <string name="backup_keep_two_weeks">2 weeks</string>
+    <string name="backup_keep_month">1 month</string>
+    <string name="backup_keep_three_months">3 months</string>
+    <string name="backup_keep_six_months">6 months</string>
+    <string name="backup_keep_year">1 year</string>
+    <string name="backup_safety_keep">Safety backups to keep</string>
+    <plurals name="backup_safety_keep_value">
+        <item quantity="one">Latest %d</item>
+        <item quantity="other">Latest %d</item>
+    </plurals>
 </resources>

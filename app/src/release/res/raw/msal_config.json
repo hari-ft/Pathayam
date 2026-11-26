@@ -12,6 +12,18 @@
         "tenant_id": "common"
       },
       "default": true
+    },
+    {
+      "type": "AAD",
+      "audience": {
+        "type": "AzureADMultipleOrgs"
+      }
+    },
+    {
+      "type": "AAD",
+      "audience": {
+        "type": "PersonalMicrosoftAccount"
+      }
     }
   ],
   "logging": {

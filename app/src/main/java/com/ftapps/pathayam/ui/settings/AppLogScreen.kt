@@ -2,6 +2,7 @@ package com.ftapps.pathayam.ui.settings
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -47,24 +48,42 @@ fun parseLog(lines: List<String>): List<LogEntry> {
 private const val LEVEL_POSITION = 31
 
 @Composable
+fun LogSortField(newestFirst: Boolean, onSelect: (Boolean) -> Unit, modifier: Modifier = Modifier) {
+    DropdownField(
+        label = stringResource(R.string.sort_title),
+        options = listOf(true, false),
+        selected = newestFirst,
+        optionLabel = { newest -> stringResource(if (newest) R.string.log_sort_newest else R.string.log_sort_oldest) },
+        onSelect = onSelect,
+        modifier = modifier,
+    )
+}
+
+@Composable
 fun AppLogScreen(nav: NavHostController) {
     var filter by rememberSaveable { mutableStateOf<LogLevel?>(null) }
+    var newestFirst by rememberSaveable { mutableStateOf(true) }
     val entries by produceState(initialValue = emptyList<LogEntry>()) {
         value = withContext(Dispatchers.IO) {
             AppLog.logFiles().flatMap { file -> parseLog(runCatching { file.readLines() }.getOrDefault(emptyList())).asReversed() }
         }
     }
-    val shown = entries.filter { entry -> filter == null || (entry.level != null && entry.level.priority >= filter!!.priority) }
+    val filtered = entries.filter { entry -> filter == null || (entry.level != null && entry.level.priority >= filter!!.priority) }
+    val shown = if (newestFirst) filtered else filtered.asReversed()
     ScreenScaffold(title = stringResource(R.string.more_app_log), onBack = { nav.popBackStack() }) { padding ->
         LazyColumn(Modifier.padding(padding).fillMaxSize(), contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             item {
-                DropdownField(
-                    label = stringResource(R.string.settings_log_level),
-                    options = listOf<LogLevel?>(null) + LogLevel.entries,
-                    selected = filter,
-                    optionLabel = { level -> stringResource(level?.labelRes() ?: R.string.filter_all) },
-                    onSelect = { filter = it },
-                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    DropdownField(
+                        label = stringResource(R.string.settings_log_level),
+                        options = listOf<LogLevel?>(null) + LogLevel.entries,
+                        selected = filter,
+                        optionLabel = { level -> stringResource(level?.labelRes() ?: R.string.filter_all) },
+                        onSelect = { filter = it },
+                        modifier = Modifier.weight(1f),
+                    )
+                    LogSortField(newestFirst = newestFirst, onSelect = { newestFirst = it }, modifier = Modifier.weight(1f))
+                }
             }
             if (shown.isEmpty()) item { Text(stringResource(R.string.app_log_empty), color = MaterialTheme.colorScheme.onSurfaceVariant) }
             items(shown) { entry ->

@@ -1,5 +1,6 @@
 package com.ftapps.pathayam.ui.main
 
+import com.ftapps.pathayam.ui.settings.PermissionsScreen
 import androidx.compose.runtime.Composable
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
@@ -72,6 +73,7 @@ fun MainNavGraph(nav: NavHostController, session: SessionState.Ready) {
         composable(Routes.HOUSEHOLD_ADD) { HouseholdSetupScreen(onBack = back, onDone = back) }
         composable(Routes.PROFILE) { ProfileScreen(session.profile, onBack = back) }
         composable(Routes.SETTINGS) { SettingsScreen(nav, session) }
+        composable(Routes.PERMISSIONS) { PermissionsScreen(nav) }
         featureRoutes(nav, session)
     }
 }

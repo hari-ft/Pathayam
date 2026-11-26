@@ -1,5 +1,6 @@
 package com.ftapps.pathayam.ui.main
 
+import com.ftapps.pathayam.ui.bills.MonthPurchasesScreen
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
@@ -31,6 +32,9 @@ fun NavGraphBuilder.featureRoutes(nav: NavHostController, session: SessionState.
     composable(Routes.PURCHASE, idArg) { PurchaseDetailScreen(nav, session, it.arguments?.getString("id").orEmpty()) }
     composable(Routes.SUMMARY, idArg) { TripSummaryScreen(nav, session, it.arguments?.getString("id").orEmpty()) }
     composable(Routes.BILL_IMAGES, idArg) { BillImageScreen(nav, session, it.arguments?.getString("id").orEmpty()) }
+    composable(Routes.MONTH_PURCHASES, listOf(navArgument("month") { type = NavType.StringType })) {
+        MonthPurchasesScreen(nav, session, it.arguments?.getString("month").orEmpty())
+    }
     composable(Routes.MONEY) { MoneyScreen(nav, session) }
     composable(Routes.PRICES, idArg) { PricesScreen(nav, session, it.arguments?.getString("id").orEmpty()) }
     composable(Routes.PACK) { PackCalculatorScreen(nav) }

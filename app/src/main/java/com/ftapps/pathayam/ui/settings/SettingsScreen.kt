@@ -1,5 +1,15 @@
 package com.ftapps.pathayam.ui.settings
 
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.Icons
+import androidx.compose.ui.Alignment
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Card
 import androidx.annotation.StringRes
 import androidx.biometric.BiometricManager
 import androidx.compose.foundation.layout.Arrangement
@@ -23,6 +33,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavHostController
+import com.ftapps.pathayam.PathayamApp
 import com.ftapps.pathayam.R
 import com.ftapps.pathayam.data.SessionState
 import com.ftapps.pathayam.log.LogLevel
@@ -34,6 +45,7 @@ import com.ftapps.pathayam.ui.common.appContainer
 import com.ftapps.pathayam.ui.items.SwitchRow
 import com.ftapps.pathayam.ui.main.Routes
 import com.ftapps.pathayam.widget.BuyListWidget
+import com.ftapps.pathayam.work.CleanupService
 import kotlinx.coroutines.launch
 
 @Composable
@@ -58,6 +70,21 @@ fun SettingsScreen(nav: NavHostController, session: SessionState.Ready) {
             modifier = Modifier.padding(padding).verticalScroll(rememberScrollState()).padding(vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
+            Card(
+                onClick = { nav.navigate(Routes.PERMISSIONS) { launchSingleTop = true } },
+                shape = RoundedCornerShape(18.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+            ) {
+                Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Default.Lock, contentDescription = null, tint = MaterialTheme.colorScheme.onSecondaryContainer)
+                    Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
+                        Text(stringResource(R.string.perm_title), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSecondaryContainer)
+                        Text(stringResource(R.string.settings_permissions_note), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSecondaryContainer)
+                    }
+                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSecondaryContainer)
+                }
+            }
             SectionHeader(R.string.settings_security)
             Column(Modifier.padding(horizontal = 16.dp)) {
                 SwitchRow(stringResource(R.string.settings_fingerprint), biometric && canLock) { enabled ->
@@ -122,9 +149,25 @@ fun SettingsScreen(nav: NavHostController, session: SessionState.Ready) {
                 options = LogSettings.RETENTION_OPTIONS,
                 selected = settings.retentionDays,
                 optionLabel = { days -> pluralStringResource(R.plurals.log_retention_days, days, days) },
-                onSelect = { viewModel.setRetentionDays(it) },
+                onSelect = { days ->
+                    viewModel.setRetentionDays(days)
+                    if (session.isOwner) {
+                        val hid = session.hid
+                        (context.applicationContext as PathayamApp).appScope.launch {
+                            CleanupService.runActivityNow(hid, days, isOwner = true)
+                        }
+                    }
+                },
                 modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp),
             )
+            if (!session.isOwner) {
+                Text(
+                    text = stringResource(R.string.settings_activity_log_owner_note),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp),
+                )
+            }
             OutlinedButton(onClick = { nav.navigate(Routes.APP_LOG) { launchSingleTop = true } }, modifier = Modifier.padding(16.dp)) {
                 Text(stringResource(R.string.more_app_log))
             }

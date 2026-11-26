@@ -12,9 +12,32 @@ class CleanupPlannerTest {
     private val now = Instant.parse("2026-11-26T10:00:00Z")
 
     @Test
-    fun activityCutoffIsNinetyDaysBack() {
-        assertEquals(Instant.parse("2026-08-28T10:00:00Z"), CleanupPlanner.activityCutoff(now))
-        assertEquals(90L, CleanupPlanner.ACTIVITY_DAYS)
+    fun activityCutoffIsNinetyDaysBackPlusMargin() {
+        assertEquals(90, CleanupPlanner.ACTIVITY_DAYS)
+        assertEquals(1, CleanupPlanner.ACTIVITY_MARGIN_DAYS)
+        assertEquals(Instant.parse("2026-08-27T10:00:00Z"), CleanupPlanner.activityCutoff(now, 90))
+        assertEquals(Instant.parse("2026-08-28T10:00:00Z"), CleanupPlanner.activityCutoff(now, 90, marginDays = 0))
+    }
+
+    @Test
+    fun activityCutoffFollowsRetentionDays() {
+        assertEquals(Instant.parse("2026-11-24T10:00:00Z"), CleanupPlanner.activityCutoff(now, 1))
+        assertEquals(Instant.parse("2026-11-18T10:00:00Z"), CleanupPlanner.activityCutoff(now, 7))
+        assertEquals(Instant.parse("2026-10-26T10:00:00Z"), CleanupPlanner.activityCutoff(now, 30))
+        assertEquals(Instant.parse("2026-11-24T10:00:00Z"), CleanupPlanner.activityCutoff(now, 0))
+        assertEquals(Instant.parse("2026-11-25T10:00:00Z"), CleanupPlanner.activityCutoff(now, 1, marginDays = -3))
+    }
+
+    @Test
+    fun activityDaysUsesOwnerRetentionAndNinetyForMembers() {
+        assertEquals(7, CleanupPlanner.activityDays(isOwner = true, retentionDays = 7))
+        assertEquals(1, CleanupPlanner.activityDays(isOwner = true, retentionDays = 1))
+        assertEquals(60, CleanupPlanner.activityDays(isOwner = true, retentionDays = 60))
+        assertEquals(90, CleanupPlanner.activityDays(isOwner = true, retentionDays = 90))
+        assertEquals(90, CleanupPlanner.activityDays(isOwner = true, retentionDays = 365))
+        assertEquals(1, CleanupPlanner.activityDays(isOwner = true, retentionDays = 0))
+        assertEquals(90, CleanupPlanner.activityDays(isOwner = false, retentionDays = 7))
+        assertEquals(90, CleanupPlanner.activityDays(isOwner = false, retentionDays = 1))
     }
 
     @Test

@@ -181,7 +181,7 @@ Scan label: photograph the product front and the price tag, show the recognised 
 - Owner only. Two routes with one file format: OneDrive, and a local zip through the share sheet.
 - Format: a zip with JSON data, thumbnails and a manifest holding a format version number.
 - Contents: products, thumbnails, categories, shops, buy list, templates, dishes, purchases, prices, learned matches, trackers, budget, household settings, member names. Never include mobile numbers or emails.
-- OneDrive: the owner connects a Microsoft account once. Use the app folder permission only. Scheduled backup daily with WorkManager, plus Back up now. Keep the last ten backups and delete older ones. Show a reconnect prompt if the session expires.
+- OneDrive: the owner connects a Microsoft account once. Use the app folder permission only. Scheduled backup with WorkManager at a chosen frequency (off, every 1, 2, 3, 7, 14 or 30 days, default daily) and hour (default 2:00), plus Back up now. Delete backups older than the chosen keep period (1 week to 1 year, or forever, default 1 month), always keeping the newest. Keep the latest 1, 3, 5 or 10 safety backups (default 3). These settings are per phone. Show a reconnect prompt if the session expires.
 - Restore replaces the household's data. Show the backup's date and item count, ask for confirmation, take an automatic safety backup of current data, then replace. Never touch the member list.
 
 ## Logs
@@ -189,11 +189,11 @@ Scan label: photograph the product front and the price tag, show the recognised 
 | Record | Where | Kept |
 | --- | --- | --- |
 | Item change history | Firestore, on the item | Permanently |
-| Activity log | Firestore, per household | 90 days |
-| App log | Local file on the phone | 1, 7, 14, 30 or 60 days, per phone, default 7 |
+| Activity log | Firestore, per household | The owner's log setting (1, 7, 14, 30, 60 or 90 days); other members' phones only remove entries older than 90 days |
+| App log | Local file on the phone | 1, 7, 14, 30, 60 or 90 days, per phone, default 7 |
 
 - App log levels: Error, Warning, Info, Debug. Selectable in settings. Viewer screen with a level filter. No share button.
-- Clean-up without a server: when the app opens, delete activity entries older than 90 days, recycle bin items past the household's setting, and bill photos past the household's keep period. Make it safe for two phones to run at once.
+- Clean-up without a server: when the app opens, delete activity entries past the owner's log setting (90 days on other members' phones), recycle bin items past the household's setting, and bill photos past the household's keep period. Make it safe for two phones to run at once.
 
 ## Update checker
 

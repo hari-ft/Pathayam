@@ -29,6 +29,8 @@ object Routes {
     const val PURCHASE = "purchase/{id}"
     const val SUMMARY = "summary/{id}"
     const val BILL_IMAGES = "bill_images/{id}"
+    const val MONTH_PURCHASES = "purchases_month/{month}"
+    const val PERMISSIONS = "permissions"
     const val MONEY = "money"
     const val PRICES = "prices/{id}"
     const val PACK = "pack"
@@ -50,6 +52,7 @@ object Routes {
     fun purchase(id: String) = "purchase/$id"
     fun summary(id: String) = "summary/$id"
     fun billImages(id: String) = "bill_images/$id"
+    fun monthPurchases(month: java.time.YearMonth) = "purchases_month/$month"
     fun prices(id: String) = "prices/$id"
     fun merge(id: String) = "merge/$id"
 }

@@ -1,5 +1,8 @@
 package com.ftapps.pathayam.data.backup
 
+import kotlinx.coroutines.flow.first
+import com.ftapps.pathayam.domain.backup.BackupSchedule
+import com.ftapps.pathayam.data.onedrive.MicrosoftAccountKind
 import android.app.Activity
 import android.content.Context
 import android.net.Uri
@@ -271,12 +274,13 @@ class BackupService(context: Context) {
         val archive = export(hid)
         val bytes = toBytes(archive)
         val name = fileName(archive)
+        val safetyKeep = prefs.safetyKeep.first()
         val file = withContext(Dispatchers.IO) {
             val dir = safetyDir(hid).apply { mkdirs() }
             val target = File(dir, name)
             target.writeBytes(bytes)
             val names = dir.list()?.toList().orEmpty()
-            BackupRetention.namesToDelete(names, keep = SAFETY_KEEP).forEach { File(dir, it).delete() }
+            BackupRetention.namesToDelete(names, keep = safetyKeep).forEach { File(dir, it).delete() }
             target
         }
         AppLog.i(TAG, "Saved safety backup of ${bytes.size} bytes")
@@ -287,7 +291,7 @@ class BackupService(context: Context) {
                 oneDrive.upload(folder, name, bytes)
                 uploaded = true
                 val files = oneDrive.list(folder)
-                val stale = BackupRetention.namesToDelete(files.map { it.name }, keep = SAFETY_KEEP).toSet()
+                val stale = BackupRetention.namesToDelete(files.map { it.name }, keep = safetyKeep).toSet()
                 files.filter { it.name in stale }.forEach { oneDrive.delete(it.id) }
             }
         } catch (exception: Exception) {
@@ -299,8 +303,8 @@ class BackupService(context: Context) {
 
     suspend fun isOneDriveConnected(): Boolean = oneDrive.isConnected()
 
-    suspend fun connectOneDrive(activity: Activity) {
-        oneDrive.connect(activity)
+    suspend fun connectOneDrive(activity: Activity, kind: MicrosoftAccountKind = MicrosoftAccountKind.ANY) {
+        oneDrive.connect(activity, kind)
         prefs.setOneDriveNeedsReconnect(false)
     }
 
@@ -316,7 +320,7 @@ class BackupService(context: Context) {
         val uploaded = oneDrive.upload(folder, fileName(archive), bytes)
         try {
             val files = oneDrive.list(folder)
-            val stale = BackupRetention.namesToDelete(files.map { it.name }, keep = ONEDRIVE_KEEP).toSet()
+            val stale = BackupSchedule.namesOlderThan(files.map { it.name }, Instant.now(), prefs.backupKeepDays.first()).toSet()
             files.filter { it.name in stale }.forEach { oneDrive.delete(it.id) }
         } catch (exception: OneDriveReconnectRequired) {
             throw exception
@@ -422,8 +426,6 @@ class BackupService(context: Context) {
         private const val COMMENT_QUERIES_AT_ONCE = 20
         private const val SAFETY_DIR = "safety"
         private const val EXPORT_DIR = "exports"
-        private const val SAFETY_KEEP = 3
-        private const val ONEDRIVE_KEEP = 10
         private const val MAX_BATCH_OPS = 400
         private const val MAX_BATCH_BYTES = 4_000_000
         private const val BATCH_TIMEOUT_MS = 60_000L

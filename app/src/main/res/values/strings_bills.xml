@@ -112,4 +112,13 @@
     <string name="line_below_mrp">%1$s below MRP each</string>
     <string name="line_above_mrp">%1$s above MRP each</string>
     <string name="line_at_mrp">Same as MRP</string>
+    <string name="month_purchases_title">Purchases this month</string>
+    <string name="month_previous">Previous month</string>
+    <string name="month_next">Next month</string>
+    <string name="month_purchases_split">Planned %1$s · Not planned %2$s</string>
+    <string name="month_purchases_empty">No purchases in %1$s</string>
+    <plurals name="month_purchases_count">
+        <item quantity="one">%d purchase</item>
+        <item quantity="other">%d purchases</item>
+    </plurals>
 </resources>

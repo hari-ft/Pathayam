@@ -1,5 +1,8 @@
 package com.ftapps.pathayam.ui.backup
 
+import com.ftapps.pathayam.ui.common.DropdownField
+import com.ftapps.pathayam.domain.backup.BackupSchedule
+import com.ftapps.pathayam.data.onedrive.MicrosoftAccountKind
 import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.Context
@@ -110,7 +113,10 @@ private fun OwnerContent(session: SessionState.Ready, snackbar: SnackbarHostStat
     val viewModel = appViewModel(key = "backup_${session.hid}") { BackupViewModel(it, session.hid, session.isOwner) }
     val state by viewModel.state.collectAsStateWithLifecycle()
     val needsReconnect by viewModel.needsReconnect.collectAsStateWithLifecycle()
-    val daily by viewModel.dailyBackup.collectAsStateWithLifecycle()
+    val everyDays by viewModel.backupEveryDays.collectAsStateWithLifecycle()
+    val backupHour by viewModel.backupHour.collectAsStateWithLifecycle()
+    val keepDays by viewModel.backupKeepDays.collectAsStateWithLifecycle()
+    val safetyKeep by viewModel.safetyKeep.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val shareTitle = stringResource(R.string.backup_share_chooser)
     var confirmDisconnect by rememberSaveable { mutableStateOf(false) }
@@ -144,11 +150,13 @@ private fun OwnerContent(session: SessionState.Ready, snackbar: SnackbarHostStat
     OneDriveCard(
         state = state,
         needsReconnect = needsReconnect,
-        daily = daily,
-        onConnect = { context.findActivity()?.let(viewModel::connect) },
+        schedule = AutoBackupSettings(everyDays, backupHour, keepDays),
+        onConnect = { kind -> context.findActivity()?.let { viewModel.connect(it, kind) } },
         onDisconnect = { confirmDisconnect = true },
         onBackupNow = viewModel::backupNow,
-        onDailyChange = viewModel::setDailyBackup,
+        onEveryDaysChange = viewModel::setBackupEveryDays,
+        onHourChange = viewModel::setBackupHour,
+        onKeepDaysChange = viewModel::setBackupKeepDays,
         onRefresh = viewModel::refresh,
         onRestore = viewModel::openOneDrive,
     )
@@ -160,6 +168,8 @@ private fun OwnerContent(session: SessionState.Ready, snackbar: SnackbarHostStat
     )
     SafetyCard(
         backups = state.safetyBackups,
+        safetyKeep = safetyKeep,
+        onSafetyKeepChange = viewModel::setSafetyKeep,
         busy = state.busy,
         onRestore = viewModel::openSafety,
     )
@@ -312,11 +322,13 @@ private fun StatusPill(text: String, container: Color, content: Color) {
 private fun OneDriveCard(
     state: BackupUiState,
     needsReconnect: Boolean,
-    daily: Boolean,
-    onConnect: () -> Unit,
+    schedule: AutoBackupSettings,
+    onConnect: (MicrosoftAccountKind) -> Unit,
     onDisconnect: () -> Unit,
     onBackupNow: () -> Unit,
-    onDailyChange: (Boolean) -> Unit,
+    onEveryDaysChange: (Int) -> Unit,
+    onHourChange: (Int) -> Unit,
+    onKeepDaysChange: (Int) -> Unit,
     onRefresh: () -> Unit,
     onRestore: (OneDriveBackup) -> Unit,
 ) {
@@ -339,13 +351,17 @@ private fun OneDriveCard(
                 }
             }
             if (needsReconnect) {
-                ReconnectBanner(enabled = idle, onReconnect = onConnect)
+                ReconnectBanner(enabled = idle, onReconnect = { onConnect(MicrosoftAccountKind.ANY) })
             }
             if (state.connected == false && !needsReconnect) {
                 Text(stringResource(R.string.backup_connect_note), style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant)
-                Button(onClick = onConnect, enabled = idle, modifier = Modifier.fillMaxWidth()) {
-                    BusyOr(state.busy == BackupBusy.CONNECTING) { Text(stringResource(R.string.backup_connect)) }
+                Button(onClick = { onConnect(MicrosoftAccountKind.PERSONAL) }, enabled = idle, modifier = Modifier.fillMaxWidth()) {
+                    BusyOr(state.busy == BackupBusy.CONNECTING) { Text(stringResource(R.string.backup_connect_personal)) }
                 }
+                OutlinedButton(onClick = { onConnect(MicrosoftAccountKind.WORK) }, enabled = idle, modifier = Modifier.fillMaxWidth()) {
+                    Text(stringResource(R.string.backup_connect_work))
+                }
+                Text(stringResource(R.string.backup_connect_work_note), style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant)
             }
             if (connected) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -364,8 +380,40 @@ private fun OneDriveCard(
                         Text(stringResource(R.string.backup_now))
                     }
                 }
-                SwitchRow(stringResource(R.string.backup_daily), daily, onDailyChange)
-                Text(stringResource(R.string.backup_daily_note), style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant)
+                Text(stringResource(R.string.backup_auto_title), style = MaterialTheme.typography.titleSmall, color = scheme.primary)
+                DropdownField(
+                    label = stringResource(R.string.backup_how_often),
+                    options = BackupSchedule.EVERY_DAYS_OPTIONS,
+                    selected = schedule.everyDays,
+                    optionLabel = { everyDaysLabel(it) },
+                    onSelect = onEveryDaysChange,
+                    enabled = idle,
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    DropdownField(
+                        label = stringResource(R.string.backup_time),
+                        options = BackupSchedule.HOUR_OPTIONS,
+                        selected = schedule.hour,
+                        optionLabel = { hourLabel(it) },
+                        onSelect = onHourChange,
+                        enabled = idle && schedule.everyDays > BackupSchedule.OFF,
+                        modifier = Modifier.weight(1f),
+                    )
+                    DropdownField(
+                        label = stringResource(R.string.backup_keep_for),
+                        options = BackupSchedule.KEEP_DAYS_OPTIONS,
+                        selected = schedule.keepDays,
+                        optionLabel = { keepDaysLabel(it) },
+                        onSelect = onKeepDaysChange,
+                        enabled = idle,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                Text(
+                    if (schedule.everyDays > BackupSchedule.OFF) stringResource(R.string.backup_auto_note) else stringResource(R.string.backup_auto_off_note),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = scheme.onSurfaceVariant,
+                )
                 HorizontalDivider()
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
@@ -617,7 +665,13 @@ private fun ResultDialog(
 }
 
 @Composable
-private fun SafetyCard(backups: List<SafetyBackup>, busy: BackupBusy?, onRestore: (SafetyBackup) -> Unit) {
+private fun SafetyCard(
+    backups: List<SafetyBackup>,
+    safetyKeep: Int,
+    onSafetyKeepChange: (Int) -> Unit,
+    busy: BackupBusy?,
+    onRestore: (SafetyBackup) -> Unit,
+) {
     val scheme = MaterialTheme.colorScheme
     val context = LocalContext.current
     ElevatedCard(Modifier.fillMaxWidth()) {
@@ -628,6 +682,14 @@ private fun SafetyCard(backups: List<SafetyBackup>, busy: BackupBusy?, onRestore
                 subtitle = stringResource(R.string.backup_safety_body),
                 accent = scheme.secondaryContainer,
                 onAccent = scheme.onSecondaryContainer,
+            )
+            DropdownField(
+                label = stringResource(R.string.backup_safety_keep),
+                options = BackupSchedule.SAFETY_KEEP_OPTIONS,
+                selected = safetyKeep,
+                optionLabel = { pluralStringResource(R.plurals.backup_safety_keep_value, it, it) },
+                onSelect = onSafetyKeepChange,
+                enabled = busy == null,
             )
             if (backups.isEmpty()) {
                 Text(stringResource(R.string.backup_safety_empty), style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant)
@@ -651,4 +713,34 @@ private tailrec fun Context.findActivity(): Activity? = when (this) {
     is Activity -> this
     is ContextWrapper -> baseContext.findActivity()
     else -> null
+}
+
+private data class AutoBackupSettings(val everyDays: Int, val hour: Int, val keepDays: Int)
+
+@Composable
+private fun everyDaysLabel(days: Int): String = when (days) {
+    BackupSchedule.OFF -> stringResource(R.string.backup_every_off)
+    1 -> stringResource(R.string.backup_every_day)
+    7 -> stringResource(R.string.backup_every_week)
+    30 -> stringResource(R.string.backup_every_month)
+    else -> pluralStringResource(R.plurals.backup_every_days, days, days)
+}
+
+@Composable
+private fun keepDaysLabel(days: Int): String = when (days) {
+    BackupSchedule.FOREVER -> stringResource(R.string.backup_keep_forever)
+    7 -> stringResource(R.string.backup_keep_week)
+    14 -> stringResource(R.string.backup_keep_two_weeks)
+    30 -> stringResource(R.string.backup_keep_month)
+    90 -> stringResource(R.string.backup_keep_three_months)
+    180 -> stringResource(R.string.backup_keep_six_months)
+    365 -> stringResource(R.string.backup_keep_year)
+    else -> pluralStringResource(R.plurals.log_retention_days, days, days)
+}
+
+@Composable
+private fun hourLabel(hour: Int): String {
+    val context = LocalContext.current
+    val pattern = if (android.text.format.DateFormat.is24HourFormat(context)) "HH:mm" else "h:mm a"
+    return java.time.LocalTime.of(hour, 0).format(java.time.format.DateTimeFormatter.ofPattern(pattern, java.util.Locale.getDefault()))
 }

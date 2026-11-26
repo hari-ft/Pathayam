@@ -96,7 +96,6 @@
     <string name="search_nothing">Nothing found</string>
     <string name="activity_title">Activity</string>
     <string name="activity_empty">No activity yet</string>
-    <string name="activity_kept">Activity is kept for 90 days.</string>
     <string name="history_created">Created</string>
     <string name="history_edited">Edited</string>
     <string name="history_quantity">Quantity changed</string>

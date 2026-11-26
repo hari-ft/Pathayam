@@ -27,8 +27,8 @@ class OneDriveClient(context: Context) {
             false
         }
 
-    suspend fun connect(activity: Activity) {
-        session.signIn(activity)
+    suspend fun connect(activity: Activity, kind: MicrosoftAccountKind = MicrosoftAccountKind.ANY) {
+        session.signIn(activity, kind)
     }
 
     suspend fun disconnect() {

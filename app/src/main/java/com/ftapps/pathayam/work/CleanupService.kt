@@ -1,6 +1,7 @@
 package com.ftapps.pathayam.work
 
 import android.content.Context
+import com.ftapps.pathayam.PathayamApp
 import com.ftapps.pathayam.data.AppPrefs
 import com.ftapps.pathayam.data.Fs
 import com.ftapps.pathayam.data.PurchaseService
@@ -19,9 +20,9 @@ import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestoreException
 import com.google.firebase.firestore.Source
 import com.google.firebase.firestore.WriteBatch
-import java.time.Duration
 import java.time.Instant
 import kotlin.coroutines.cancellation.CancellationException
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.tasks.await
@@ -33,23 +34,32 @@ object CleanupService {
     private const val ITEMS_PER_BATCH = 30
     private const val MAX_ROUNDS = 25
     private const val COMMIT_TIMEOUT_MS = 30_000L
-    private const val ACTIVITY_MARGIN_DAYS = 1L
     private const val PURCHASES_PER_BATCH = 40
 
     private val mutex = Mutex()
 
-    suspend fun runIfDue(context: Context, hid: String, recycleBinDays: Int, billImageMonths: Int) {
+    suspend fun runIfDue(context: Context, hid: String, recycleBinDays: Int, billImageMonths: Int, isOwner: Boolean) {
         mutex.withLock {
             val prefs = AppPrefs(context)
             val now = Instant.now()
             val last = prefs.lastCleanup(hid)?.let(Instant::ofEpochMilli)
             if (!CleanupPlanner.shouldRun(last, now)) return
-            val activityOk = step("activity") { deleteOldActivity(hid, now) }
+            val retentionDays = logRetentionDays(context)
+            val activityOk = step("activity") { deleteOldActivity(hid, now, CleanupPlanner.activityDays(isOwner, retentionDays)) }
             val binOk = step("recycle bin") { purgeBin(hid, now, recycleBinDays) }
             val billsOk = step("bill images") { deleteOldBillImages(hid, now, billImageMonths) }
             if (activityOk && binOk && billsOk) prefs.setLastCleanup(hid, now.toEpochMilli())
         }
     }
+
+    suspend fun runActivityNow(hid: String, retentionDays: Int, isOwner: Boolean) {
+        mutex.withLock {
+            step("activity") { deleteOldActivity(hid, Instant.now(), CleanupPlanner.activityDays(isOwner, retentionDays)) }
+        }
+    }
+
+    private suspend fun logRetentionDays(context: Context): Int =
+        (context.applicationContext as PathayamApp).logSettings.settings.first().retentionDays
 
     private suspend fun step(name: String, block: suspend () -> Int): Boolean = try {
         val count = block()
@@ -77,8 +87,8 @@ object CleanupService {
         } ?: throw IllegalStateException("Clean-up write not confirmed in time")
     }
 
-    private suspend fun deleteOldActivity(hid: String, now: Instant): Int {
-        val cutoff = CleanupPlanner.activityCutoff(now).minus(Duration.ofDays(ACTIVITY_MARGIN_DAYS)).toTimestamp()
+    private suspend fun deleteOldActivity(hid: String, now: Instant, days: Int): Int {
+        val cutoff = CleanupPlanner.activityCutoff(now, days).toTimestamp()
         var removed = 0
         repeat(MAX_ROUNDS) {
             val snapshot = Fs.activity(hid)

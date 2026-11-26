@@ -30,8 +30,8 @@ android {
         applicationId = "com.ftapps.pathayam"
         minSdk = 28
         targetSdk = 37
-        versionCode = 119
-        versionName = "1.1.9"
+        versionCode = 122
+        versionName = "1.2.2"
     }
 
     signingConfigs {

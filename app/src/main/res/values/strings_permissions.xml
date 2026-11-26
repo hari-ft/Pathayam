@@ -1,0 +1,71 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="perm_title">App permissions</string>
+    <string name="perm_summary_all_set">All set</string>
+    <plurals name="perm_summary_attention">
+        <item quantity="one">%d needs attention</item>
+        <item quantity="other">%d need attention</item>
+    </plurals>
+    <string name="perm_summary_all_set_body">Everything Pathayam relies on is working on this phone.</string>
+    <string name="perm_summary_attention_body">Use the buttons below to fix what is missing. This page updates when you come back from system settings.</string>
+    <plurals name="perm_summary_info">
+        <item quantity="one">%d item is shown for information.</item>
+        <item quantity="other">%d items are shown for information.</item>
+    </plurals>
+    <string name="perm_never_asks">Pathayam never asks for your location, contacts or storage.</string>
+
+    <string name="perm_status_allowed">Allowed</string>
+    <string name="perm_status_not_allowed">Not allowed</string>
+    <string name="perm_status_turned_off">Turned off</string>
+    <string name="perm_status_always">Always allowed</string>
+    <string name="perm_status_no_permission">No permission needed</string>
+    <string name="perm_status_on">On</string>
+    <string name="perm_status_blocked">Blocked</string>
+    <string name="perm_status_waiting">Off with notifications</string>
+    <string name="perm_status_ready">Ready</string>
+    <string name="perm_status_not_set_up">No fingerprint set up</string>
+    <string name="perm_status_not_available">Not available</string>
+    <string name="perm_status_available">Available</string>
+    <string name="perm_status_no_camera_app">No camera app</string>
+    <string name="perm_status_unrestricted">Not restricted</string>
+    <string name="perm_status_optimised">Optimised</string>
+
+    <string name="perm_action_allow">Allow</string>
+    <string name="perm_action_open_settings">Open settings</string>
+    <string name="perm_action_unblock">Unblock</string>
+    <string name="perm_action_set_up">Set up</string>
+
+    <string name="perm_notifications_name">Notifications</string>
+    <string name="perm_notifications_reason">Lets Pathayam remind you about refills, warranties, services, loans and the monthly budget.</string>
+    <string name="perm_notifications_old_android">This Android version does not ask for notification permission. They are turned on or off in system settings.</string>
+
+    <string name="perm_channel_reminders_name">Reminder notifications</string>
+    <string name="perm_channel_reminders_reason">Refill, warranty, service and loan reminders worked out on this phone.</string>
+    <string name="perm_channel_budget_name">Budget warning notifications</string>
+    <string name="perm_channel_budget_reason">Warns when spending reaches 80 and 100 percent of the monthly budget.</string>
+    <string name="perm_channel_backup_name">Backup notifications</string>
+    <string name="perm_channel_backup_reason">Tells the household owner when a scheduled OneDrive backup needs attention.</string>
+
+    <string name="perm_fingerprint_name">Fingerprint lock</string>
+    <string name="perm_fingerprint_reason">Optional. Locks Pathayam with your fingerprint or screen lock on this phone.</string>
+    <string name="perm_fingerprint_lock_on">Fingerprint lock is turned on in settings but cannot be used until this is fixed.</string>
+
+    <string name="perm_camera_name">Camera</string>
+    <string name="perm_camera_reason">Photographs bills, labels and products using your phone\'s camera app, so Pathayam needs no camera permission.</string>
+
+    <string name="perm_photos_name">Photos</string>
+    <string name="perm_photos_reason">Picks bill and product photos with the system photo picker. Pathayam sees only the photos you choose.</string>
+
+    <string name="perm_voice_name">Voice add</string>
+    <string name="perm_voice_reason">Uses your phone\'s speech service to turn spoken items into text. Pathayam does not record audio itself.</string>
+
+    <string name="perm_internet_name">Internet and network status</string>
+    <string name="perm_internet_reason">Syncs your household with Firebase and knows when to wait for a connection. Granted when the app is installed.</string>
+
+    <string name="perm_background_name">Background tasks</string>
+    <string name="perm_background_reason">Runs reminder checks and scheduled backups, including after a restart. Granted when the app is installed.</string>
+
+    <string name="perm_battery_name">Battery optimisation</string>
+    <string name="perm_battery_reason">For information. When Android optimises Pathayam\'s battery use, reminders and backups can arrive late.</string>
+    <string name="settings_permissions_note">See what Pathayam can use on this phone and fix anything missing.</string>
+</resources>

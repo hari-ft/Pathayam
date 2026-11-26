@@ -69,6 +69,7 @@ import com.ftapps.pathayam.ui.common.SectionTitle
 import com.ftapps.pathayam.ui.common.TextInputDialog
 import com.ftapps.pathayam.ui.common.appContainer
 import com.ftapps.pathayam.ui.main.Routes
+import com.ftapps.pathayam.ui.settings.LogSortField
 import com.ftapps.pathayam.util.Formats
 import com.google.firebase.firestore.Query
 import kotlinx.coroutines.flow.catch
@@ -301,8 +302,10 @@ fun Modifier.clickableNav(onClick: () -> Unit): Modifier = this.clickable(onClic
 
 @Composable
 fun ActivityScreen(nav: NavHostController, session: SessionState.Ready) {
-    val entries by produceState(initialValue = emptyList<ActivityEntry>(), session.hid) {
-        Fs.activity(session.hid).orderBy("at", Query.Direction.DESCENDING).limit(300).snapshotsFlow()
+    var newestFirst by rememberSaveable { mutableStateOf(true) }
+    val direction = if (newestFirst) Query.Direction.DESCENDING else Query.Direction.ASCENDING
+    val entries by produceState(initialValue = emptyList<ActivityEntry>(), session.hid, direction) {
+        Fs.activity(session.hid).orderBy("at", direction).limit(300).snapshotsFlow()
             .map { snap -> snap.documents.map(ActivityEntry::from) }
             .catch { emit(emptyList()) }
             .collect { value = it }
@@ -311,7 +314,8 @@ fun ActivityScreen(nav: NavHostController, session: SessionState.Ready) {
     val formerMember = stringResource(R.string.former_member)
     ScreenScaffold(title = stringResource(R.string.activity_title), onBack = { nav.popBackStack() }) { padding ->
         LazyColumn(Modifier.padding(padding).fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            item { Text(stringResource(R.string.activity_kept), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            item { Text(stringResource(R.string.activity_kept_owner_setting), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            item { LogSortField(newestFirst = newestFirst, onSelect = { newestFirst = it }, modifier = Modifier.fillMaxWidth()) }
             if (entries.isEmpty()) item { EmptyState(Icons.Default.DateRange, stringResource(R.string.activity_empty)) }
             items(entries, key = { it.id }) { entry ->
                 Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow), shape = RoundedCornerShape(14.dp)) {

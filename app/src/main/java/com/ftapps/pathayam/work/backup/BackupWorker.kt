@@ -1,5 +1,8 @@
 package com.ftapps.pathayam.work.backup
 
+import java.time.LocalDateTime
+import com.ftapps.pathayam.domain.reminders.ReminderPlanner
+import com.ftapps.pathayam.domain.backup.BackupSchedule
 import android.Manifest
 import android.app.PendingIntent
 import android.content.Context
@@ -39,7 +42,7 @@ class BackupWorker(context: Context, params: WorkerParameters) : CoroutineWorker
 
     override suspend fun doWork(): Result {
         val prefs = (applicationContext as PathayamApp).container.prefs
-        if (!prefs.dailyBackup.first()) return Result.success()
+        if (prefs.backupEveryDays.first() <= BackupSchedule.OFF) return Result.success()
         val user = FirebaseAuth.getInstance().currentUser ?: return Result.success()
         if (!user.isEmailVerified) return Result.success()
         val service = BackupService(applicationContext)
@@ -83,8 +86,14 @@ class BackupWorker(context: Context, params: WorkerParameters) : CoroutineWorker
         private const val NOTIFICATION_ID = 9001
         private const val MAX_ATTEMPTS = 3
 
-        fun schedule(context: Context) {
-            val request = PeriodicWorkRequestBuilder<BackupWorker>(1, TimeUnit.DAYS)
+        fun schedule(context: Context, everyDays: Int, hour: Int, replace: Boolean) {
+            if (everyDays <= BackupSchedule.OFF) {
+                cancel(context)
+                return
+            }
+            val delay = ReminderPlanner.delayUntilNextRun(LocalDateTime.now(), hour)
+            val request = PeriodicWorkRequestBuilder<BackupWorker>(everyDays.toLong(), TimeUnit.DAYS)
+                .setInitialDelay(delay.toMillis(), TimeUnit.MILLISECONDS)
                 .setConstraints(
                     Constraints.Builder()
                         .setRequiredNetworkType(NetworkType.CONNECTED)
@@ -92,7 +101,14 @@ class BackupWorker(context: Context, params: WorkerParameters) : CoroutineWorker
                         .build(),
                 )
                 .build()
-            WorkManager.getInstance(context).enqueueUniquePeriodicWork(WORK_NAME, ExistingPeriodicWorkPolicy.KEEP, request)
+            val policy = if (replace) ExistingPeriodicWorkPolicy.CANCEL_AND_REENQUEUE else ExistingPeriodicWorkPolicy.KEEP
+            WorkManager.getInstance(context).enqueueUniquePeriodicWork(WORK_NAME, policy, request)
+            AppLog.i(TAG, "Auto backup every $everyDays day(s) at $hour:00")
+        }
+
+        suspend fun scheduleFromPrefs(context: Context, replace: Boolean) {
+            val prefs = (context.applicationContext as PathayamApp).container.prefs
+            schedule(context, prefs.backupEveryDays.first(), prefs.backupHour.first(), replace)
         }
 
         fun cancel(context: Context) {

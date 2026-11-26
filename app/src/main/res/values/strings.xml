@@ -19,10 +19,14 @@
     <string name="action_skip">Skip</string>
     <string name="action_confirm">Confirm</string>
     <string name="settings_title">Settings</string>
-    <string name="settings_app_log_header">App log</string>
-    <string name="settings_app_log_note">The app log stays on this phone. It never contains passwords, tokens, mobile numbers or email addresses.</string>
+    <string name="settings_app_log_header">Logs</string>
+    <string name="settings_app_log_note">The app log stays on this phone. It never contains passwords, tokens, mobile numbers or email addresses. The activity log is shared by the household and follows the owner\'s setting.</string>
     <string name="settings_log_level">Log level</string>
-    <string name="settings_log_retention">Keep log for</string>
+    <string name="settings_log_retention">Keep app and activity logs for</string>
+    <string name="settings_activity_log_owner_note">The household activity log follows the owner\'s setting.</string>
+    <string name="log_sort_newest">Newest first</string>
+    <string name="log_sort_oldest">Oldest first</string>
+    <string name="activity_kept_owner_setting">Activity is kept for as long as the household owner\'s log setting allows.</string>
     <string name="log_level_error">Error</string>
     <string name="log_level_warning">Warning</string>
     <string name="log_level_info">Info</string>

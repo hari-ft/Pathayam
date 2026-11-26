@@ -1,5 +1,7 @@
 package com.ftapps.pathayam.data
 
+import com.ftapps.pathayam.domain.backup.BackupSchedule
+import androidx.datastore.preferences.core.intPreferencesKey
 import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
@@ -30,7 +32,13 @@ class AppPrefs(context: Context) {
     val biometricEnabled: Flow<Boolean> = data.map { it[BIOMETRIC] ?: false }.distinctUntilChanged()
     val tourSeen: Flow<Boolean> = data.map { it[TOUR_SEEN] ?: false }.distinctUntilChanged()
     val widgetHouseholdId: Flow<String?> = data.map { it[WIDGET_HOUSEHOLD] }.distinctUntilChanged()
-    val dailyBackup: Flow<Boolean> = data.map { it[DAILY_BACKUP] ?: true }.distinctUntilChanged()
+    val backupEveryDays: Flow<Int> = data.map { prefs ->
+        prefs[BACKUP_EVERY_DAYS]?.let(BackupSchedule::normalizeEveryDays)
+            ?: if (prefs[DAILY_BACKUP] == false) BackupSchedule.OFF else BackupSchedule.DEFAULT_EVERY_DAYS
+    }.distinctUntilChanged()
+    val backupHour: Flow<Int> = data.map { BackupSchedule.normalizeHour(it[BACKUP_HOUR]) }.distinctUntilChanged()
+    val backupKeepDays: Flow<Int> = data.map { BackupSchedule.normalizeKeepDays(it[BACKUP_KEEP_DAYS]) }.distinctUntilChanged()
+    val safetyKeep: Flow<Int> = data.map { BackupSchedule.normalizeSafetyKeep(it[SAFETY_KEEP]) }.distinctUntilChanged()
     val oneDriveNeedsReconnect: Flow<Boolean> = data.map { it[ONEDRIVE_RECONNECT] ?: false }.distinctUntilChanged()
     val oneDriveAccount: Flow<String?> = data.map { it[ONEDRIVE_ACCOUNT] }.distinctUntilChanged()
 
@@ -38,7 +46,10 @@ class AppPrefs(context: Context) {
     suspend fun setBiometric(enabled: Boolean) = store.edit { it[BIOMETRIC] = enabled }
     suspend fun setTourSeen() = store.edit { it[TOUR_SEEN] = true }
     suspend fun setWidgetHousehold(hid: String?) = store.edit { if (hid == null) it.remove(WIDGET_HOUSEHOLD) else it[WIDGET_HOUSEHOLD] = hid }
-    suspend fun setDailyBackup(enabled: Boolean) = store.edit { it[DAILY_BACKUP] = enabled }
+    suspend fun setBackupEveryDays(days: Int) = store.edit { it[BACKUP_EVERY_DAYS] = BackupSchedule.normalizeEveryDays(days) }
+    suspend fun setBackupHour(hour: Int) = store.edit { it[BACKUP_HOUR] = BackupSchedule.normalizeHour(hour) }
+    suspend fun setBackupKeepDays(days: Int) = store.edit { it[BACKUP_KEEP_DAYS] = BackupSchedule.normalizeKeepDays(days) }
+    suspend fun setSafetyKeep(count: Int) = store.edit { it[SAFETY_KEEP] = BackupSchedule.normalizeSafetyKeep(count) }
     suspend fun setOneDriveNeedsReconnect(value: Boolean) = store.edit { it[ONEDRIVE_RECONNECT] = value }
     suspend fun setOneDriveAccount(name: String?) = store.edit { if (name == null) it.remove(ONEDRIVE_ACCOUNT) else it[ONEDRIVE_ACCOUNT] = name }
 
@@ -71,6 +82,10 @@ class AppPrefs(context: Context) {
         val TOUR_SEEN = booleanPreferencesKey("tour_seen")
         val WIDGET_HOUSEHOLD = stringPreferencesKey("widget_household")
         val DAILY_BACKUP = booleanPreferencesKey("daily_backup")
+        val BACKUP_EVERY_DAYS = intPreferencesKey("backup_every_days")
+        val BACKUP_HOUR = intPreferencesKey("backup_hour")
+        val BACKUP_KEEP_DAYS = intPreferencesKey("backup_keep_days")
+        val SAFETY_KEEP = intPreferencesKey("safety_keep")
         val ONEDRIVE_RECONNECT = booleanPreferencesKey("onedrive_reconnect")
         val ONEDRIVE_ACCOUNT = stringPreferencesKey("onedrive_account")
         val NOTIFIED = stringSetPreferencesKey("notified_keys")

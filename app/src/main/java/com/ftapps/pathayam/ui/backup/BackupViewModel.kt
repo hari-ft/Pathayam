@@ -1,5 +1,7 @@
 package com.ftapps.pathayam.ui.backup
 
+import com.ftapps.pathayam.domain.backup.BackupSchedule
+import com.ftapps.pathayam.data.onedrive.MicrosoftAccountKind
 import android.app.Activity
 import android.net.Uri
 import androidx.annotation.StringRes
@@ -85,7 +87,10 @@ class BackupViewModel(private val container: AppContainer, private val hid: Stri
     val events: Flow<BackupEvent> = _events.receiveAsFlow()
 
     val needsReconnect: StateFlow<Boolean> = prefs.oneDriveNeedsReconnect.stateIn(viewModelScope, SharingStarted.Eagerly, false)
-    val dailyBackup: StateFlow<Boolean> = prefs.dailyBackup.stateIn(viewModelScope, SharingStarted.Eagerly, true)
+    val backupEveryDays: StateFlow<Int> = prefs.backupEveryDays.stateIn(viewModelScope, SharingStarted.Eagerly, BackupSchedule.DEFAULT_EVERY_DAYS)
+    val backupHour: StateFlow<Int> = prefs.backupHour.stateIn(viewModelScope, SharingStarted.Eagerly, BackupSchedule.DEFAULT_HOUR)
+    val backupKeepDays: StateFlow<Int> = prefs.backupKeepDays.stateIn(viewModelScope, SharingStarted.Eagerly, BackupSchedule.DEFAULT_KEEP_DAYS)
+    val safetyKeep: StateFlow<Int> = prefs.safetyKeep.stateIn(viewModelScope, SharingStarted.Eagerly, BackupSchedule.DEFAULT_SAFETY_KEEP)
 
     init {
         if (isOwner) refresh()
@@ -139,10 +144,10 @@ class BackupViewModel(private val container: AppContainer, private val hid: Stri
         }
     }
 
-    fun connect(activity: Activity) = runBusy(BackupBusy.CONNECTING, "Connect") {
-        service.connectOneDrive(activity)
+    fun connect(activity: Activity, kind: MicrosoftAccountKind = MicrosoftAccountKind.ANY) = runBusy(BackupBusy.CONNECTING, "Connect") {
+        service.connectOneDrive(activity, kind)
         _state.update { it.copy(connected = true) }
-        if (dailyBackup.value) BackupWorker.schedule(container.app)
+        BackupWorker.scheduleFromPrefs(container.app, replace = false)
         send(R.string.backup_connected_message)
         loadFiles()
     }
@@ -160,11 +165,26 @@ class BackupViewModel(private val container: AppContainer, private val hid: Stri
         loadFiles()
     }
 
-    fun setDailyBackup(enabled: Boolean) {
+    fun setBackupEveryDays(days: Int) {
         viewModelScope.launch {
-            prefs.setDailyBackup(enabled)
-            if (enabled) BackupWorker.schedule(container.app) else BackupWorker.cancel(container.app)
+            prefs.setBackupEveryDays(days)
+            BackupWorker.scheduleFromPrefs(container.app, replace = true)
         }
+    }
+
+    fun setBackupHour(hour: Int) {
+        viewModelScope.launch {
+            prefs.setBackupHour(hour)
+            BackupWorker.scheduleFromPrefs(container.app, replace = true)
+        }
+    }
+
+    fun setBackupKeepDays(days: Int) {
+        viewModelScope.launch { prefs.setBackupKeepDays(days) }
+    }
+
+    fun setSafetyKeep(count: Int) {
+        viewModelScope.launch { prefs.setSafetyKeep(count) }
     }
 
     fun saveTo(uri: Uri) = runBusy(BackupBusy.PREPARING, "Save file") {
