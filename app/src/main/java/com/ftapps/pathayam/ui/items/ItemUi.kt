@@ -26,6 +26,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.navigation.NavHostController
 import com.ftapps.pathayam.R
 import com.ftapps.pathayam.data.ActivityLog
 import com.ftapps.pathayam.data.ItemActions
@@ -46,9 +47,18 @@ fun rememberListActions(session: SessionState.Ready): ListActions =
 
 @Composable
 fun ItemThumb(hid: String, item: Item, size: Dp) {
-    val version = item.updated?.toEpochMilli() ?: 0L
+    val version = item.thumbVersion
     val bytes by produceState(initialValue = ThumbCache.peek(hid, item.id, version), hid, item.id, item.hasThumbnail, version) {
-        value = if (item.hasThumbnail) ThumbCache.load(hid, item.id, version) else null
+        if (!item.hasThumbnail) {
+            value = null
+            return@produceState
+        }
+        val cached = ThumbCache.peek(hid, item.id, version)
+        if (cached != null) {
+            value = cached
+            return@produceState
+        }
+        ThumbCache.load(hid, item.id, version)?.let { value = it }
     }
     ThumbImage(bytes = bytes, size = size) {
         Box(contentAlignment = Alignment.Center) {
@@ -176,6 +186,11 @@ fun activityLabel(action: String): Int = when (action) {
     ActivityLog.BACKUP_RESTORED -> R.string.act_backup_restored
     else -> R.string.act_other
 }
+
+fun NavHostController.navigateSingle(route: String) = navigate(route) { launchSingleTop = true }
+
+const val DELETED_ITEM_ID = "deletedItemId"
+const val DELETED_ITEM_NAME = "deletedItemName"
 
 @Composable
 fun QuantityBadgeSize(): Dp = 44.dp

@@ -39,7 +39,14 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.SnapshotStateList
+import androidx.compose.runtime.toMutableStateList
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -59,6 +66,7 @@ import com.ftapps.pathayam.ui.common.ConfirmDialog
 import com.ftapps.pathayam.ui.common.EmptyState
 import com.ftapps.pathayam.ui.common.ScreenScaffold
 import com.ftapps.pathayam.ui.common.appContainer
+import com.ftapps.pathayam.ui.items.navigateSingle
 import com.ftapps.pathayam.ui.items.rememberItemActions
 import com.ftapps.pathayam.ui.items.rememberListActions
 import com.ftapps.pathayam.ui.main.Routes
@@ -122,7 +130,7 @@ fun TemplatesScreen(nav: NavHostController, session: SessionState.Ready, dishes:
             if (dishes && selected.isNotEmpty()) {
                 ExtendedFloatingActionButton(onClick = ::mealToList, icon = { Icon(Icons.Default.List, contentDescription = null) }, text = { Text(stringResource(R.string.dishes_meal_to_list)) })
             } else {
-                FloatingActionButton(onClick = { nav.navigate(if (dishes) Routes.dish(NEW) else Routes.template(NEW)) }) {
+                FloatingActionButton(onClick = { nav.navigateSingle(if (dishes) Routes.dish(NEW) else Routes.template(NEW)) }) {
                     Icon(Icons.Default.Add, contentDescription = stringResource(if (dishes) R.string.dishes_add else R.string.templates_add))
                 }
             }
@@ -132,7 +140,7 @@ fun TemplatesScreen(nav: NavHostController, session: SessionState.Ready, dishes:
             item { Text(stringResource(if (dishes) R.string.dishes_body else R.string.templates_body), color = MaterialTheme.colorScheme.onSurfaceVariant) }
             if (entries.isEmpty()) item { EmptyState(Icons.Default.List, stringResource(if (dishes) R.string.dishes_empty else R.string.templates_empty)) }
             items(entries, key = { it.first }) { (id, name, lines) ->
-                Card(onClick = { nav.navigate(if (dishes) Routes.dish(id) else Routes.template(id)) }, modifier = Modifier.fillMaxWidth()) {
+                Card(onClick = { nav.navigateSingle(if (dishes) Routes.dish(id) else Routes.template(id)) }, modifier = Modifier.fillMaxWidth()) {
                     Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                         if (dishes) {
                             Checkbox(checked = id in selected, onCheckedChange = { if (it) selected.add(id) else selected.remove(id) })
@@ -151,6 +159,16 @@ fun TemplatesScreen(nav: NavHostController, session: SessionState.Ready, dishes:
 
 const val NEW = "new"
 
+val ListLinesSaver = listSaver<SnapshotStateList<ListLine>, Any>(
+    save = { list -> list.flatMap { listOf(it.itemId, it.quantity, it.unit) } },
+    restore = { flat -> flat.chunked(3).map { ListLine(it[0] as String, it[1] as Double, it[2] as String) }.toMutableStateList() },
+)
+
+val TextListSaver = listSaver<SnapshotStateList<String>, String>(
+    save = { it.toList() },
+    restore = { it.toMutableStateList() },
+)
+
 @Composable
 fun ListEditScreen(nav: NavHostController, session: SessionState.Ready, id: String, dish: Boolean) {
     val container = appContainer()
@@ -159,28 +177,36 @@ fun ListEditScreen(nav: NavHostController, session: SessionState.Ready, id: Stri
     val items by container.store.items.collectAsStateWithLifecycle()
     val actions = rememberListActions(session)
     val existing = if (dish) dishList.firstOrNull { it.id == id }?.let { it.name to it.lines } else templates.firstOrNull { it.id == id }?.let { it.name to it.lines }
-    var name by remember(id) { mutableStateOf("") }
-    val lines = remember(id) { mutableStateListOf<ListLine>() }
-    var initialized by remember(id) { mutableStateOf(id == NEW) }
+    var name by rememberSaveable(id) { mutableStateOf("") }
+    val lines = rememberSaveable(id, saver = ListLinesSaver) { mutableStateListOf<ListLine>() }
+    val quantityTexts = rememberSaveable(id, saver = TextListSaver) { mutableStateListOf<String>() }
+    var initialized by rememberSaveable(id) { mutableStateOf(id == NEW) }
+    var saving by remember { mutableStateOf(false) }
     LaunchedEffect(existing) {
         if (!initialized && existing != null) {
             name = existing.first
             lines.addAll(existing.second)
+            quantityTexts.addAll(existing.second.map { Formats.plain(it.quantity) })
             initialized = true
         }
     }
-    var picking by remember { mutableStateOf(false) }
-    var confirmDelete by remember { mutableStateOf(false) }
+    var picking by rememberSaveable { mutableStateOf(false) }
+    var confirmDelete by rememberSaveable { mutableStateOf(false) }
     val byId = items.associateBy { it.id }
+    val parsed = quantityTexts.map { text -> text.replace(',', '.').toDoubleOrNull()?.takeIf { it > 0 } }
+    val canSave = name.isNotBlank() && lines.isNotEmpty() && parsed.size == lines.size && parsed.all { it != null } && !saving
     ScreenScaffold(
         title = name.ifBlank { stringResource(if (dish) R.string.dishes_add else R.string.templates_add) },
         onBack = { nav.popBackStack() },
         actions = {
             if (id != NEW) IconButton(onClick = { confirmDelete = true }) { Icon(Icons.Default.Delete, contentDescription = stringResource(R.string.action_delete)) }
             TextButton(onClick = {
-                if (dish) actions.saveDish(id.takeIf { it != NEW }, name, lines.toList()) else actions.saveTemplate(id.takeIf { it != NEW }, name, lines.toList())
+                if (!canSave) return@TextButton
+                saving = true
+                val finalLines = lines.mapIndexed { index, line -> line.copy(quantity = parsed[index] ?: line.quantity) }
+                if (dish) actions.saveDish(id.takeIf { it != NEW }, name, finalLines) else actions.saveTemplate(id.takeIf { it != NEW }, name, finalLines)
                 nav.popBackStack()
-            }, enabled = name.isNotBlank() && lines.isNotEmpty()) { Text(stringResource(R.string.action_save)) }
+            }, enabled = canSave) { Text(stringResource(R.string.action_save)) }
         },
     ) { padding ->
         LazyColumn(Modifier.padding(padding).fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -190,28 +216,30 @@ fun ListEditScreen(nav: NavHostController, session: SessionState.Ready, id: Stri
             items(lines.indices.toList(), key = { "${lines[it].itemId}_$it" }) { index ->
                 val line = lines[index]
                 val item = byId[line.itemId]
+                val qtyText = quantityTexts.getOrElse(index) { Formats.plain(line.quantity) }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(item?.name ?: stringResource(R.string.unknown), modifier = Modifier.weight(1f))
-                    var qtyText by remember(line.itemId, index) { mutableStateOf(Formats.plain(line.quantity)) }
                     OutlinedTextField(
                         value = qtyText,
-                        onValueChange = { value ->
-                            qtyText = value.take(8)
-                            value.replace(',', '.').toDoubleOrNull()?.takeIf { it > 0 }?.let { q -> lines[index] = lines[index].copy(quantity = q) }
-                        },
+                        onValueChange = { value -> if (index < quantityTexts.size) quantityTexts[index] = value.take(8) },
                         singleLine = true,
-                        isError = qtyText.replace(',', '.').toDoubleOrNull()?.let { it <= 0 } ?: true,
+                        isError = parsed.getOrNull(index) == null,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         modifier = Modifier.width(90.dp),
                     )
-                    Text(" ${line.unit}")
-                    IconButton(onClick = { lines.removeAt(index) }) { Icon(Icons.Default.Close, contentDescription = stringResource(R.string.action_remove)) }
+                    Spacer(Modifier.width(8.dp))
+                    Text(line.unit)
+                    IconButton(onClick = {
+                        lines.removeAt(index)
+                        if (index < quantityTexts.size) quantityTexts.removeAt(index)
+                    }) { Icon(Icons.Default.Close, contentDescription = stringResource(R.string.action_remove)) }
                 }
             }
             item {
-                OutlinedButton(onClick = { picking = true }) {
-                    Icon(Icons.Default.Add, contentDescription = null)
-                    Text(" " + stringResource(R.string.list_add_line))
+                OutlinedButton(onClick = { picking = true }, contentPadding = ButtonDefaults.ButtonWithIconContentPadding) {
+                    Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(ButtonDefaults.IconSize))
+                    Spacer(Modifier.width(ButtonDefaults.IconSpacing))
+                    Text(stringResource(R.string.list_add_line))
                 }
             }
         }
@@ -220,11 +248,12 @@ fun ListEditScreen(nav: NavHostController, session: SessionState.Ready, id: Stri
         ItemPickerDialog(items = items, onDismiss = { picking = false }) { item ->
             picking = false
             lines.add(ListLine(item.id, 1.0, item.unit))
+            quantityTexts.add(Formats.plain(1.0))
         }
     }
     if (confirmDelete) {
         ConfirmDialog(
-            stringResource(R.string.list_delete_title, name), "", stringResource(R.string.action_delete),
+            stringResource(R.string.list_delete_title, name), stringResource(R.string.list_delete_body), stringResource(R.string.action_delete),
             onConfirm = {
                 confirmDelete = false
                 if (dish) actions.deleteDish(id) else actions.deleteTemplate(id)
@@ -238,7 +267,7 @@ fun ListEditScreen(nav: NavHostController, session: SessionState.Ready, id: Stri
 
 @Composable
 fun ItemPickerDialog(items: List<Item>, onDismiss: () -> Unit, extra: (@Composable (String) -> Unit)? = null, onPick: (Item) -> Unit) {
-    var query by remember { mutableStateOf("") }
+    var query by rememberSaveable { mutableStateOf("") }
     val shown = items.filter { query.isBlank() || it.name.contains(query, ignoreCase = true) }.sortedBy { it.name.lowercase() }.take(80)
     AlertDialog(
         onDismissRequest = onDismiss,

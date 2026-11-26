@@ -10,7 +10,7 @@
     <string name="bulk_to_list">Put them on the buy list</string>
     <string name="bulk_existing">Existing item</string>
     <string name="bulk_new">New item</string>
-    <string name="bulk_unit_mismatch">Unit differs from %1$s. 1 %1$s will be used.</string>
+    <string name="bulk_unit_mismatch">Unit does not match %1$s. Edit this line to add it.</string>
     <string name="bulk_add">Add %1$d items</string>
     <string name="bulk_done">%1$d items added</string>
     <string name="bulk_nothing">Nothing to add yet</string>
@@ -33,4 +33,7 @@
     <string name="csv_error_bad_number">A number is not valid</string>
     <string name="csv_error_unknown_unit">Unknown unit</string>
     <string name="csv_error_bad_boolean">Use yes or no</string>
+    <string name="csv_error_unit_mismatch">Unit cannot be converted to the item\'s unit, row skipped</string>
+    <string name="bulk_line_summary">%1$s · %2$s</string>
+    <string name="bulk_lines_merged">%1$d lines combined</string>
 </resources>

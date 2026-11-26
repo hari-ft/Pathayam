@@ -18,7 +18,12 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.foundation.layout.Box
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FloatingActionButton
@@ -177,7 +182,7 @@ fun MergeScreen(nav: NavHostController, session: SessionState.Ready, sourceId: S
                 } else {
                     scope.launch {
                         if (actions.merge(source, chosen)) {
-                            nav.navigate(Routes.item(chosen.id)) { popUpTo(Routes.ITEM) { inclusive = true } }
+                            nav.navigate(Routes.item(chosen.id)) { popUpTo(Routes.ITEM) { inclusive = true }; launchSingleTop = true }
                         }
                     }
                 }
@@ -216,38 +221,40 @@ fun CategoriesScreen(nav: NavHostController, session: SessionState.Ready) {
         floatingActionButton = { FloatingActionButton(onClick = { adding = true }) { Icon(Icons.Default.Add, contentDescription = stringResource(R.string.categories_add)) } },
     ) { padding ->
         LazyColumn(Modifier.padding(padding).fillMaxSize(), contentPadding = PaddingValues(bottom = 96.dp)) {
+            val movable = categories.filter { it.id != Category.OTHER_ID }
             items(categories, key = { it.id }) { category ->
-                val index = categories.indexOf(category)
+                val index = movable.indexOf(category)
+                val canMove = category.id != Category.OTHER_ID
                 Column {
                     ListItem(
                         headlineContent = { Text(category.name, fontWeight = FontWeight.SemiBold) },
                         supportingContent = { Text("${items.count { it.categoryId == category.id }}") },
                         trailingContent = {
-                            Row {
-                                if (category.id != Category.OTHER_ID) {
-                                    IconButton(onClick = { if (index > 0) actions.reorder(categories.toMutableList().apply { add(index - 1, removeAt(index)) }) }, enabled = index > 0) {
-                                        Icon(Icons.Default.KeyboardArrowUp, contentDescription = stringResource(R.string.categories_move_up))
-                                    }
-                                    IconButton(onClick = {
-                                        if (index < categories.lastIndex - 1) actions.reorder(categories.toMutableList().apply { add(index + 1, removeAt(index)) })
-                                    }) { Icon(Icons.Default.KeyboardArrowDown, contentDescription = stringResource(R.string.categories_move_down)) }
-                                }
-                                IconButton(onClick = { renaming = category }) { Icon(Icons.Default.Edit, contentDescription = stringResource(R.string.action_rename)) }
-                                if (category.id != Category.OTHER_ID) {
-                                    IconButton(onClick = { deleting = category }) { Icon(Icons.Default.Delete, contentDescription = stringResource(R.string.action_delete)) }
-                                }
-                            }
+                            OverflowActions(
+                                listOfNotNull(
+                                    if (canMove) MenuAction(stringResource(R.string.categories_move_up), Icons.Default.KeyboardArrowUp, index > 0) {
+                                        actions.reorder(movable.toMutableList().apply { add(index - 1, removeAt(index)) })
+                                    } else null,
+                                    if (canMove) MenuAction(stringResource(R.string.categories_move_down), Icons.Default.KeyboardArrowDown, index in 0 until movable.lastIndex) {
+                                        actions.reorder(movable.toMutableList().apply { add(index + 1, removeAt(index)) })
+                                    } else null,
+                                    MenuAction(stringResource(R.string.action_rename), Icons.Default.Edit) { renaming = category },
+                                    if (canMove) MenuAction(stringResource(R.string.action_delete), Icons.Default.Delete) { deleting = category } else null,
+                                ),
+                            )
                         },
                     )
                     category.subcategories.forEach { sub ->
                         ListItem(
-                            headlineContent = { Text("› ${sub.name}") },
+                            headlineContent = { Text(stringResource(R.string.categories_sub_row, sub.name)) },
                             modifier = Modifier.padding(start = 24.dp),
                             trailingContent = {
-                                Row {
-                                    IconButton(onClick = { renamingSub = category to sub }) { Icon(Icons.Default.Edit, contentDescription = stringResource(R.string.action_rename)) }
-                                    IconButton(onClick = { deletingSub = category to sub }) { Icon(Icons.Default.Delete, contentDescription = stringResource(R.string.action_delete)) }
-                                }
+                                OverflowActions(
+                                    listOf(
+                                        MenuAction(stringResource(R.string.action_rename), Icons.Default.Edit) { renamingSub = category to sub },
+                                        MenuAction(stringResource(R.string.action_delete), Icons.Default.Delete) { deletingSub = category to sub },
+                                    ),
+                                )
                             },
                         )
                     }
@@ -268,6 +275,26 @@ fun CategoriesScreen(nav: NavHostController, session: SessionState.Ready) {
     deletingSub?.let { (c, s) ->
         ConfirmDialog(stringResource(R.string.categories_delete_title, s.name), stringResource(R.string.categories_sub_delete_body), stringResource(R.string.action_delete),
             onConfirm = { deletingSub = null; actions.deleteSubcategory(c, s, allItems) }, onDismiss = { deletingSub = null }, destructive = true)
+    }
+}
+
+class MenuAction(val label: String, val icon: ImageVector, val enabled: Boolean = true, val onClick: () -> Unit)
+
+@Composable
+fun OverflowActions(entries: List<MenuAction>) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        IconButton(onClick = { open = true }) { Icon(Icons.Default.MoreVert, contentDescription = stringResource(R.string.action_more)) }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            entries.forEach { entry ->
+                DropdownMenuItem(
+                    text = { Text(entry.label) },
+                    leadingIcon = { Icon(entry.icon, contentDescription = null) },
+                    enabled = entry.enabled,
+                    onClick = { open = false; entry.onClick() },
+                )
+            }
+        }
     }
 }
 
@@ -317,17 +344,17 @@ fun SearchScreen(nav: NavHostController, session: SessionState.Ready) {
                     leadingContent = { ItemThumb(session.hid, found, 40.dp) },
                     headlineContent = { Text(found.name) },
                     supportingContent = { Text(listOfNotNull(Formats.quantity(found.quantity, found.unit), found.location).joinToString(" · ")) },
-                    modifier = Modifier.clickableNav { nav.navigate(Routes.item(found.id)) },
+                    modifier = Modifier.clickableNav { nav.navigateSingle(Routes.item(found.id)) },
                 )
             }
             if (shopHits.isNotEmpty()) item { SectionTitle(stringResource(R.string.search_shops)) }
             items(shopHits, key = { "s" + it.id }) { shop ->
-                ListItem(headlineContent = { Text(shop.name) }, modifier = Modifier.clickableNav { nav.navigate(Routes.SHOPS) })
+                ListItem(headlineContent = { Text(shop.name) }, modifier = Modifier.clickableNav { nav.navigateSingle(Routes.SHOPS) })
             }
             if (listHits.isNotEmpty()) item { SectionTitle(stringResource(R.string.search_lists)) }
             items(listHits, key = { "l" + it.first }) { (id, name) ->
                 ListItem(headlineContent = { Text(name) }, modifier = Modifier.clickableNav {
-                    nav.navigate(if (id.startsWith("d:")) Routes.dish(id.removePrefix("d:")) else Routes.template(id))
+                    nav.navigateSingle(if (id.startsWith("d:")) Routes.dish(id.removePrefix("d:")) else Routes.template(id))
                 })
             }
             if (purchaseHits.isNotEmpty()) item { SectionTitle(stringResource(R.string.search_purchases)) }
@@ -335,12 +362,12 @@ fun SearchScreen(nav: NavHostController, session: SessionState.Ready) {
                 ListItem(
                     headlineContent = { Text(purchase.shopName ?: stringResource(R.string.unknown)) },
                     supportingContent = { Text("${Formats.date(purchase.date)} · ${Formats.money(purchase.total)}") },
-                    modifier = Modifier.clickableNav { nav.navigate(Routes.purchase(purchase.id)) },
+                    modifier = Modifier.clickableNav { nav.navigateSingle(Routes.purchase(purchase.id)) },
                 )
             }
             if (trackerHits.isNotEmpty()) item { SectionTitle(stringResource(R.string.search_trackers)) }
             items(trackerHits) { name ->
-                ListItem(headlineContent = { Text(name) }, modifier = Modifier.clickableNav { nav.navigate(Routes.TRACKERS) })
+                ListItem(headlineContent = { Text(name) }, modifier = Modifier.clickableNav { nav.navigateSingle(Routes.TRACKERS) })
             }
         }
     }

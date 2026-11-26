@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
@@ -109,7 +110,7 @@ fun ItemDetailScreen(nav: NavHostController, session: SessionState.Ready, itemId
                         tint = if (item.favourite) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurface,
                     )
                 }
-                IconButton(onClick = { nav.navigate(Routes.itemEdit(item.id)) }) { Icon(Icons.Default.Edit, contentDescription = stringResource(R.string.action_edit)) }
+                IconButton(onClick = { nav.navigateSingle(Routes.itemEdit(item.id)) }) { Icon(Icons.Default.Edit, contentDescription = stringResource(R.string.action_edit)) }
                 IconButton(onClick = { menu = true }) { Icon(Icons.Default.MoreVert, contentDescription = stringResource(R.string.action_more)) }
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                     DropdownMenuItem(
@@ -120,12 +121,12 @@ fun ItemDetailScreen(nav: NavHostController, session: SessionState.Ready, itemId
                     DropdownMenuItem(
                         text = { Text(stringResource(R.string.item_merge)) },
                         leadingIcon = { Icon(painterResource(R.drawable.ic_merge), contentDescription = null) },
-                        onClick = { menu = false; nav.navigate(Routes.merge(item.id)) },
+                        onClick = { menu = false; nav.navigateSingle(Routes.merge(item.id)) },
                     )
                     DropdownMenuItem(
                         text = { Text(stringResource(R.string.item_prices)) },
                         leadingIcon = { Icon(painterResource(R.drawable.ic_chart), contentDescription = null) },
-                        onClick = { menu = false; nav.navigate(Routes.prices(item.id)) },
+                        onClick = { menu = false; nav.navigateSingle(Routes.prices(item.id)) },
                     )
                     DropdownMenuItem(
                         text = { Text(stringResource(R.string.action_delete)) },
@@ -140,7 +141,7 @@ fun ItemDetailScreen(nav: NavHostController, session: SessionState.Ready, itemId
             EmptyState(Icons.Default.Delete, stringResource(R.string.item_not_found), modifier = Modifier.padding(padding))
             return@ScreenScaffold
         }
-        LazyColumn(Modifier.padding(padding).fillMaxSize().imePadding(), contentPadding = PaddingValues(bottom = 32.dp)) {
+        LazyColumn(Modifier.padding(padding).consumeWindowInsets(padding).fillMaxSize().imePadding(), contentPadding = PaddingValues(bottom = 32.dp)) {
             item {
                 Card(
                     modifier = Modifier.fillMaxWidth().padding(16.dp),
@@ -157,7 +158,7 @@ fun ItemDetailScreen(nav: NavHostController, session: SessionState.Ready, itemId
                                 style = MaterialTheme.typography.headlineMedium,
                                 fontWeight = FontWeight.Bold,
                             )
-                            item.packSize?.let { size -> Text("× ${Formats.plain(size)} ${item.packUnit.orEmpty()}", style = MaterialTheme.typography.bodySmall) }
+                            item.packSize?.let { size -> Text(stringResource(R.string.item_pack_of, Formats.plain(size), item.packUnit.orEmpty()), style = MaterialTheme.typography.bodySmall) }
                         }
                         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             FilledTonalIconButton(onClick = { actions.changeQuantity(item, 1.0) }) { Icon(Icons.Default.Add, contentDescription = stringResource(R.string.item_increase)) }
@@ -241,33 +242,55 @@ fun ItemDetailScreen(nav: NavHostController, session: SessionState.Ready, itemId
             }
             item { SectionTitle(stringResource(R.string.item_history)) }
             if (history.isEmpty()) item { Text(stringResource(R.string.item_no_history), color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp)) }
-            items(history, key = { "h_" + it.id }) { entry -> HistoryRow(entry, if (entry.by in memberIds) entry.byName else formerMember, categories.associate { it.id to it.name }, shops.associate { it.id to it.name }) }
+            val categoryNames = categories.associate { it.id to it.name }
+            val subcategoryNames = categories.flatMap { it.subcategories }.associate { it.id to it.name }
+            val shopNames = shops.associate { it.id to it.name }
+            items(history, key = { "h_" + it.id }) { entry ->
+                HistoryRow(entry, if (entry.by in memberIds) entry.byName else formerMember, categoryNames, subcategoryNames, shopNames)
+            }
         }
     }
     if (confirmDelete && item != null) {
         ConfirmDialog(
             title = stringResource(R.string.action_delete),
-            message = stringResource(R.string.item_deleted, item.name),
+            message = stringResource(R.string.item_delete_confirm, item.name),
             confirmLabel = stringResource(R.string.action_delete),
             destructive = true,
-            onConfirm = { confirmDelete = false; actions.softDelete(item); nav.popBackStack() },
+            onConfirm = {
+                confirmDelete = false
+                actions.softDelete(item)
+                nav.previousBackStackEntry?.takeIf { it.destination.route == Routes.ITEMS }?.savedStateHandle?.let { handle ->
+                    handle[DELETED_ITEM_NAME] = item.name
+                    handle[DELETED_ITEM_ID] = item.id
+                }
+                nav.popBackStack()
+            },
             onDismiss = { confirmDelete = false },
         )
     }
 }
 
 @Composable
-private fun HistoryRow(entry: HistoryEntry, who: String, categoryNames: Map<String, String>, shopNames: Map<String, String>) {
+private fun HistoryRow(
+    entry: HistoryEntry,
+    who: String,
+    categoryNames: Map<String, String>,
+    subcategoryNames: Map<String, String>,
+    shopNames: Map<String, String>,
+) {
+    val emptyValue = stringResource(R.string.history_empty_value)
+    val removedValue = stringResource(R.string.history_removed_value)
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)) {
         Text(stringResource(historyLabel(entry.action)), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
         entry.changes.forEach { change ->
             val label = fieldLabel(change.field)?.let { stringResource(it) } ?: change.field
             fun show(value: String?): String = when (change.field) {
-                "categoryId" -> value?.let { categoryNames[it] ?: it }
-                "usualShopId" -> value?.let { shopNames[it] ?: it }
+                "categoryId" -> value?.let { categoryNames[it] ?: removedValue }
+                "subcategoryId" -> value?.let { subcategoryNames[it] ?: removedValue }
+                "usualShopId" -> value?.let { shopNames[it] ?: removedValue }
                 else -> value
-            } ?: "—"
-            Text("$label: ${show(change.from)} → ${show(change.to)}", style = MaterialTheme.typography.bodySmall)
+            } ?: emptyValue
+            Text(stringResource(R.string.history_change, label, show(change.from), show(change.to)), style = MaterialTheme.typography.bodySmall)
         }
         Text(stringResource(R.string.history_by, who, entry.at?.let(Formats::dateTime).orEmpty()), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }

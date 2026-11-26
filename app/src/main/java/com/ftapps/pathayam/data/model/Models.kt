@@ -128,6 +128,8 @@ data class Item(
     val created: Instant?,
     val updated: Instant?,
     val pendingWrites: Boolean,
+    val storedQuantity: Double = quantity,
+    val thumbVersion: Long = thumbBytes,
 ) {
     val isDeleted: Boolean get() = deletedAt != null
 
@@ -166,6 +168,8 @@ data class Item(
             created = doc.instant("created"),
             updated = doc.instant("updated"),
             pendingWrites = doc.metadata.hasPendingWrites(),
+            storedQuantity = doc.dblOr("quantity"),
+            thumbVersion = doc.lng("thumbVersion") ?: (doc.lng("thumbBytes") ?: 0L),
         )
     }
 }
