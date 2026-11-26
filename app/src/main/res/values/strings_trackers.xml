@@ -99,4 +99,5 @@
     <string name="notif_budget_80_title">80%% of the monthly budget used</string>
     <string name="notif_budget_100_title">Monthly budget used up</string>
     <string name="notif_budget_body">Spent %1$s of %2$s this month</string>
+    <string name="trackers_detail_joined">%1$s · %2$s</string>
 </resources>

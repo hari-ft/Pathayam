@@ -21,11 +21,19 @@ object AppLog {
     @Volatile
     private var settings = LogSettings()
 
+    @Volatile
+    private var currentDay: LocalDate? = null
+
+    @Volatile
+    private var settingsLoaded = false
+
     fun init(context: Context, settingsFlow: Flow<LogSettings>, scope: CoroutineScope) {
         directory = File(context.filesDir, "logs").apply { mkdirs() }
         scope.launch {
             settingsFlow.collect { latest ->
                 settings = latest
+                settingsLoaded = true
+                currentDay = LocalDate.now()
                 prune()
             }
         }
@@ -49,6 +57,11 @@ object AppLog {
         val target = directory ?: return
         if (!settings.level.allows(level)) return
         val now = OffsetDateTime.now()
+        val day = now.toLocalDate()
+        if (settingsLoaded && day != currentDay) {
+            currentDay = day
+            prune()
+        }
         val entry = buildString {
             append(LogFiles.formatLine(now, level, tag, LogRedactor.redact(message)))
             if (throwable != null) {

@@ -31,6 +31,7 @@ import com.google.firebase.firestore.DocumentReference
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.Source
+import com.google.firebase.firestore.WriteBatch
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -38,6 +39,7 @@ import java.io.IOException
 import java.time.Instant
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -47,6 +49,16 @@ import kotlinx.coroutines.withContext
 data class OneDriveBackup(val file: DriveFile, val createdAt: Instant)
 
 class BackupNotOwnerException : Exception("Only the owner can restore")
+
+data class SafetyBackup(val fileName: String, val createdAt: Instant, val size: Long)
+
+data class SafetyBackupResult(val fileName: String, val oneDriveFolder: String?)
+
+class RestoreFailedException(
+    val reason: Exception,
+    val safety: SafetyBackupResult?,
+    val dataChanged: Boolean,
+) : Exception("Restore failed", reason)
 
 class BackupService(context: Context) {
     private val appContext = context.applicationContext
@@ -107,9 +119,30 @@ class BackupService(context: Context) {
         val householdDoc = Fs.household(hid).get(Source.SERVER).await()
         if (householdDoc.strOr("ownerId") != actor.uid) throw BackupNotOwnerException()
         onProgress(0f)
-        takeSafetyBackup(hid)
-        onProgress(PROGRESS_AFTER_SAFETY)
+        var safety: SafetyBackupResult? = null
+        val progress = RestoreProgress()
+        try {
+            safety = takeSafetyBackup(hid)
+            onProgress(PROGRESS_AFTER_SAFETY)
+            replaceData(hid, archive, actor, householdDoc, progress, onProgress)
+        } catch (exception: Exception) {
+            if (exception is CancellationException && exception !is TimeoutCancellationException) throw exception
+            throw RestoreFailedException(exception, safety, progress.dataChanged)
+        }
+    }
 
+    private class RestoreProgress {
+        var dataChanged = false
+    }
+
+    private suspend fun replaceData(
+        hid: String,
+        archive: BackupArchive,
+        actor: Actor,
+        householdDoc: DocumentSnapshot,
+        progress: RestoreProgress,
+        onProgress: (Float) -> Unit,
+    ) {
         val operations = ArrayList<WriteOp>()
         val existing = coroutineScope {
             (DATA_COLLECTIONS + THUMBS).map { name ->
@@ -124,7 +157,11 @@ class BackupService(context: Context) {
                 operations += WriteOp.Put(Fs.household(hid).collection(name).document(doc.id), data, BackupValues.estimateSize(doc.fields))
                 keep += doc.id
             }
-            existing[name].orEmpty().filter { it !in keep }.forEach { id ->
+            val removed = existing[name].orEmpty().filter { it !in keep }
+            if (name == ITEMS) {
+                commentRefs(hid, removed).forEach { operations += WriteOp.Remove(it) }
+            }
+            removed.forEach { id ->
                 operations += WriteOp.Remove(Fs.household(hid).collection(name).document(id))
             }
         }
@@ -152,24 +189,71 @@ class BackupService(context: Context) {
                     is WriteOp.Remove -> batch.delete(op.ref)
                 }
             }
-            batch.commitOnline(BATCH_TIMEOUT_MS)
+            progress.dataChanged = true
+            commitRestoreBatch(batch, index + 1, chunks.size + 1)
             onProgress(PROGRESS_AFTER_SAFETY + (1f - PROGRESS_AFTER_SAFETY) * (index + 1) / (chunks.size + 1))
         }
 
         val final = Fs.db.batch()
         final.update(Fs.household(hid), householdUpdate(archive.household, householdDoc))
         ActivityLog.add(final, hid, actor, ActivityLog.BACKUP_RESTORED, archive.manifest.householdName)
-        final.commitOnline(BATCH_TIMEOUT_MS)
+        progress.dataChanged = true
+        commitRestoreBatch(final, chunks.size + 1, chunks.size + 1)
         onProgress(1f)
-        AppLog.i(TAG, "Restored backup with ${ordered.size} writes in ${chunks.size} batches")
+        AppLog.i(TAG, "Restored backup with ${ordered.size} writes in ${chunks.size + 1} batches")
     }
 
-    suspend fun takeSafetyBackup(hid: String): File {
+    private suspend fun commitRestoreBatch(batch: WriteBatch, number: Int, total: Int) {
+        try {
+            batch.commitOnline(BATCH_TIMEOUT_MS)
+        } catch (exception: Exception) {
+            if (exception is CancellationException && exception !is TimeoutCancellationException) throw exception
+            AppLog.e(TAG, "Restore batch $number of $total failed: ${exception.javaClass.simpleName}")
+            throw exception
+        }
+    }
+
+    private suspend fun commentRefs(hid: String, itemIds: List<String>): List<DocumentReference> {
+        val refs = ArrayList<DocumentReference>()
+        for (group in itemIds.chunked(COMMENT_QUERIES_AT_ONCE)) {
+            refs += coroutineScope {
+                group.map { id ->
+                    async { Fs.comments(hid, id).get(Source.SERVER).await().documents.map { it.reference } }
+                }.awaitAll().flatten()
+            }
+        }
+        return refs
+    }
+
+    suspend fun safetyBackups(hid: String): List<SafetyBackup> = withContext(Dispatchers.IO) {
+        if (!BackupValues.isSafeId(hid)) return@withContext emptyList()
+        safetyDir(hid).listFiles().orEmpty()
+            .filter { it.isFile }
+            .mapNotNull { file -> BackupFormat.timeFromFileName(file.name)?.let { SafetyBackup(file.name, it, file.length()) } }
+            .sortedByDescending { it.createdAt }
+    }
+
+    suspend fun readSafetyBackup(hid: String, fileName: String): BackupArchive {
+        val bytes = withContext(Dispatchers.IO) {
+            if (!BackupValues.isSafeId(hid) || fileName.contains('\\') || fileName.contains('/') || BackupFormat.timeFromFileName(fileName) == null) {
+                throw IOException("Not a safety backup name")
+            }
+            val file = File(safetyDir(hid), fileName)
+            if (!file.isFile) throw IOException("Safety backup missing")
+            file.readBytes()
+        }
+        return fromBytes(bytes)
+    }
+
+    private fun safetyDir(hid: String): File = File(File(appContext.filesDir, SAFETY_DIR), hid)
+
+    suspend fun takeSafetyBackup(hid: String): SafetyBackupResult {
+        require(BackupValues.isSafeId(hid))
         val archive = export(hid)
         val bytes = toBytes(archive)
         val name = fileName(archive)
         val file = withContext(Dispatchers.IO) {
-            val dir = File(appContext.filesDir, SAFETY_DIR).apply { mkdirs() }
+            val dir = safetyDir(hid).apply { mkdirs() }
             val target = File(dir, name)
             target.writeBytes(bytes)
             val names = dir.list()?.toList().orEmpty()
@@ -177,20 +261,21 @@ class BackupService(context: Context) {
             target
         }
         AppLog.i(TAG, "Saved safety backup of ${bytes.size} bytes")
+        var uploaded = false
         try {
             if (oneDrive.isConnected()) {
                 val folder = safetyFolder(hid)
                 oneDrive.upload(folder, name, bytes)
+                uploaded = true
                 val files = oneDrive.list(folder)
                 val stale = BackupRetention.namesToDelete(files.map { it.name }, keep = SAFETY_KEEP).toSet()
                 files.filter { it.name in stale }.forEach { oneDrive.delete(it.id) }
             }
-        } catch (exception: CancellationException) {
-            throw exception
         } catch (exception: Exception) {
+            if (exception is CancellationException && exception !is TimeoutCancellationException) throw exception
             AppLog.w(TAG, "Safety backup upload skipped: ${exception.javaClass.simpleName}")
         }
-        return file
+        return SafetyBackupResult(file.name, safetyFolder(hid).takeIf { uploaded })
     }
 
     suspend fun isOneDriveConnected(): Boolean = oneDrive.isConnected()
@@ -310,6 +395,8 @@ class BackupService(context: Context) {
         private const val TAG = "Backup"
         private const val MEMBER_NAMES = "memberNames"
         private const val THUMBS = "thumbs"
+        private const val ITEMS = "items"
+        private const val COMMENT_QUERIES_AT_ONCE = 20
         private const val SAFETY_DIR = "safety"
         private const val EXPORT_DIR = "exports"
         private const val SAFETY_KEEP = 3

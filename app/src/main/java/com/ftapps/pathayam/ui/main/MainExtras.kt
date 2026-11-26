@@ -1,5 +1,7 @@
 package com.ftapps.pathayam.ui.main
 
+import android.content.Context
+import android.text.format.Formatter
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -71,10 +73,9 @@ object StorageEstimate {
 
     fun bytes(itemCount: Int, thumbBytes: Long, otherDocs: Int): Long = thumbBytes + (itemCount + otherDocs) * DOC_BYTES
 
-    fun label(bytes: Long): String = when {
-        bytes >= 1_048_576 -> "%.1f MB".format(bytes / 1_048_576.0)
-        else -> "%.0f KB".format(maxOf(1.0, bytes / 1024.0))
-    }
+    fun label(context: Context, bytes: Long): String = Formatter.formatShortFileSize(context, bytes.coerceAtLeast(MIN_LABEL_BYTES))
+
+    private const val MIN_LABEL_BYTES = 1_024L
 }
 
 private data class MoreEntry(val label: Int, val route: String, val icon: @Composable () -> Painter, val ownerOnly: Boolean = false)
@@ -116,7 +117,7 @@ fun MoreScreen(nav: NavHostController, session: SessionState.Ready) {
         ),
     )
     Scaffold(
-        topBar = { HouseholdTopBar(session, stringResource(R.string.more_title), onAddHousehold = { nav.navigate(Routes.HOUSEHOLD_ADD) }) },
+        topBar = { HouseholdTopBar(session, stringResource(R.string.more_title), onAddHousehold = { nav.navigateTab(Routes.HOUSEHOLD_ADD) }) },
         bottomBar = { BottomTabs(nav) },
     ) { padding ->
         LazyColumn(Modifier.padding(padding).fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
@@ -126,13 +127,13 @@ fun MoreScreen(nav: NavHostController, session: SessionState.Ready) {
                     ListItem(
                         leadingContent = { Icon(entry.icon(), contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
                         headlineContent = { Text(stringResource(entry.label)) },
-                        modifier = Modifier.clickableNav { nav.navigate(entry.route) },
+                        modifier = Modifier.clickableNav { nav.navigateTab(entry.route) },
                     )
                 }
             }
             item {
                 Column(Modifier.padding(16.dp)) {
-                    Text(stringResource(R.string.more_storage, StorageEstimate.label(storage)), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(stringResource(R.string.more_storage, StorageEstimate.label(context, storage)), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Text(stringResource(R.string.more_version, BuildInfo.versionName(context)), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }

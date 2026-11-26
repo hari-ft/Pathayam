@@ -122,8 +122,8 @@ fun TrackersScreen(nav: NavHostController, session: SessionState.Ready) {
     val refills by container.store.refills.collectAsStateWithLifecycle()
     val appliances by container.store.appliances.collectAsStateWithLifecycle()
     val loans by container.store.loans.collectAsStateWithLifecycle()
-    val actions = remember(session.hid, session.actor) { TrackerActions(session.hid, session.actor) }
-    val today = LocalDate.now()
+    val actions = remember(session.hid, session.actor) { TrackerActions(context, session.hid, session.actor) }
+    val today = rememberToday()
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var dialog by remember { mutableStateOf<TrackerDialogState?>(null) }
     val snackbar = remember { SnackbarHostState() }
@@ -432,7 +432,7 @@ private fun RefillCard(refill: Refill, today: LocalDate, onRefilled: () -> Unit,
         title = refill.name,
         pill = pill,
         body = {
-            DetailLine("${stringResource(R.string.refill_next, Formats.date(next))} · ${relativeDays(today, next)}", emphasis = true)
+            DetailLine(stringResource(R.string.trackers_detail_joined, stringResource(R.string.refill_next, Formats.date(next)), relativeDays(today, next)), emphasis = true)
             DetailLine(stringResource(R.string.refill_last, Formats.date(refill.lastRefill)))
             DetailLine(stringResource(R.string.refill_every, refill.gapDays))
             refill.notes?.let { DetailLine(it) }
@@ -472,7 +472,7 @@ private fun ApplianceCard(appliance: Appliance, today: LocalDate, onEdit: () -> 
             if (service != null && serviceTone != null) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     StatusPill(stringResource(R.string.appliance_service_chip), serviceTone)
-                    DetailLine("${Formats.date(service)} · ${relativeDays(today, service)}", emphasis = true)
+                    DetailLine(stringResource(R.string.trackers_detail_joined, Formats.date(service), relativeDays(today, service)), emphasis = true)
                 }
             } else {
                 DetailLine(stringResource(R.string.appliance_no_service))
@@ -486,7 +486,7 @@ private fun ApplianceCard(appliance: Appliance, today: LocalDate, onEdit: () -> 
                     )
                     DetailLine(
                         if (warranty.isBefore(today)) stringResource(R.string.appliance_warranty_ended, Formats.date(warranty))
-                        else "${stringResource(R.string.appliance_warranty_until, Formats.date(warranty))} · ${relativeDays(today, warranty)}",
+                        else stringResource(R.string.trackers_detail_joined, stringResource(R.string.appliance_warranty_until, Formats.date(warranty)), relativeDays(today, warranty)),
                     )
                 }
             } else {

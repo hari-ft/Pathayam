@@ -70,6 +70,7 @@ import androidx.navigation.NavHostController
 import com.ftapps.pathayam.R
 import com.ftapps.pathayam.data.SessionState
 import com.ftapps.pathayam.data.backup.OneDriveBackup
+import com.ftapps.pathayam.data.backup.SafetyBackup
 import com.ftapps.pathayam.domain.backup.BackupFormat
 import com.ftapps.pathayam.ui.common.ConfirmDialog
 import com.ftapps.pathayam.ui.common.LabeledValue
@@ -157,6 +158,11 @@ private fun OwnerContent(session: SessionState.Ready, snackbar: SnackbarHostStat
         onShare = viewModel::share,
         onRestore = { openLauncher.launch(arrayOf(ZIP_TYPE, "application/octet-stream", "application/x-zip-compressed")) },
     )
+    SafetyCard(
+        backups = state.safetyBackups,
+        busy = state.busy,
+        onRestore = viewModel::openSafety,
+    )
     SafetyNote()
 
     if (confirmDisconnect) {
@@ -188,12 +194,27 @@ private fun OwnerContent(session: SessionState.Ready, snackbar: SnackbarHostStat
             body = stringResource(R.string.backup_restore_done_body),
             onDismiss = viewModel::clearRestoreStatus,
         )
-        is RestoreStatus.Failed -> ResultDialog(
-            success = false,
-            title = stringResource(R.string.backup_restore_failed_title),
-            body = stringResource(restore.message) + "\n\n" + stringResource(R.string.backup_restore_failed_note),
-            onDismiss = viewModel::clearRestoreStatus,
-        )
+        is RestoreStatus.Failed -> {
+            val safety = restore.safety
+            val canRestoreSafety = restore.dataChanged && safety != null && state.safetyBackups.isNotEmpty()
+            val note = when {
+                safety == null || !restore.dataChanged -> stringResource(R.string.backup_restore_failed_unchanged)
+                safety.oneDriveFolder != null ->
+                    stringResource(R.string.backup_restore_failed_safety_onedrive, safety.oneDriveFolder, safety.fileName)
+                else -> stringResource(R.string.backup_restore_failed_safety_phone, safety.fileName)
+            }
+            ResultDialog(
+                success = false,
+                title = stringResource(R.string.backup_restore_failed_title),
+                body = stringResource(R.string.backup_restore_failed_body, stringResource(restore.message), note),
+                onDismiss = viewModel::clearRestoreStatus,
+                extraAction = if (canRestoreSafety) {
+                    { TextButton(onClick = viewModel::restoreLatestSafety) { Text(stringResource(R.string.backup_restore_safety_action)) } }
+                } else {
+                    null
+                },
+            )
+        }
     }
 }
 
@@ -416,19 +437,29 @@ private fun ReconnectBanner(enabled: Boolean, onReconnect: () -> Unit) {
 @Composable
 private fun BackupRow(backup: OneDriveBackup, enabled: Boolean, opening: Boolean, onRestore: () -> Unit) {
     val context = LocalContext.current
+    BackupFileRow(
+        createdAt = backup.createdAt,
+        size = Formatter.formatShortFileSize(context, backup.file.size),
+        enabled = enabled && !opening,
+        onRestore = onRestore,
+    )
+}
+
+@Composable
+private fun BackupFileRow(createdAt: Instant, size: String, enabled: Boolean, onRestore: () -> Unit) {
     Surface(shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth()) {
         Row(Modifier.padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(painterResource(R.drawable.ic_archive), contentDescription = null, tint = MaterialTheme.colorScheme.tertiary, modifier = Modifier.size(22.dp))
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
-                Text(Formats.dateTime(backup.createdAt), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+                Text(Formats.dateTime(createdAt), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
                 Text(
-                    Formatter.formatShortFileSize(context, backup.file.size),
+                    size,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            FilledTonalButton(onClick = onRestore, enabled = enabled && !opening) {
+            FilledTonalButton(onClick = onRestore, enabled = enabled) {
                 Text(stringResource(R.string.backup_restore))
             }
         }
@@ -524,7 +555,13 @@ private fun RestoreConfirmDialog(pending: PendingRestore, onConfirm: () -> Unit,
                         )
                         LabeledValue(
                             stringResource(R.string.backup_info_source),
-                            stringResource(if (pending.source == RestoreSource.ONEDRIVE) R.string.backup_source_onedrive else R.string.backup_source_file),
+                            stringResource(
+                                when (pending.source) {
+                                    RestoreSource.ONEDRIVE -> R.string.backup_source_onedrive
+                                    RestoreSource.FILE -> R.string.backup_source_file
+                                    RestoreSource.SAFETY -> R.string.backup_source_safety
+                                },
+                            ),
                         )
                     }
                 }
@@ -556,7 +593,13 @@ private fun RestoreProgressDialog(progress: Float) {
 }
 
 @Composable
-private fun ResultDialog(success: Boolean, title: String, body: String, onDismiss: () -> Unit) {
+private fun ResultDialog(
+    success: Boolean,
+    title: String,
+    body: String,
+    onDismiss: () -> Unit,
+    extraAction: (@Composable () -> Unit)? = null,
+) {
     AlertDialog(
         onDismissRequest = onDismiss,
         icon = {
@@ -569,7 +612,37 @@ private fun ResultDialog(success: Boolean, title: String, body: String, onDismis
         title = { Text(title) },
         text = { Text(body) },
         confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_ok)) } },
+        dismissButton = extraAction,
     )
+}
+
+@Composable
+private fun SafetyCard(backups: List<SafetyBackup>, busy: BackupBusy?, onRestore: (SafetyBackup) -> Unit) {
+    val scheme = MaterialTheme.colorScheme
+    val context = LocalContext.current
+    ElevatedCard(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            CardHeader(
+                icon = painterResource(R.drawable.ic_history),
+                title = stringResource(R.string.backup_safety_title),
+                subtitle = stringResource(R.string.backup_safety_body),
+                accent = scheme.secondaryContainer,
+                onAccent = scheme.onSecondaryContainer,
+            )
+            if (backups.isEmpty()) {
+                Text(stringResource(R.string.backup_safety_empty), style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant)
+            } else {
+                backups.forEach { backup ->
+                    BackupFileRow(
+                        createdAt = backup.createdAt,
+                        size = Formatter.formatShortFileSize(context, backup.size),
+                        enabled = busy == null,
+                        onRestore = { onRestore(backup) },
+                    )
+                }
+            }
+        }
+    }
 }
 
 private const val ZIP_TYPE = "application/zip"

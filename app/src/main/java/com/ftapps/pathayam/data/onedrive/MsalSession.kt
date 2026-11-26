@@ -56,8 +56,12 @@ internal class MsalSession(context: Context) {
                 }
 
                 override fun onError(exception: MsalException) {
-                    AppLog.w(TAG, "Interactive sign-in failed: ${exception.errorCode}")
-                    if (continuation.isActive) {
+                    if (!continuation.isActive) return
+                    if (MsalErrors.needsAdminConsent(exception.errorCode, exception.message)) {
+                        AppLog.w(TAG, "Interactive sign-in needs admin consent: ${exception.errorCode}")
+                        continuation.resumeWithException(OneDriveAdminConsentRequired())
+                    } else {
+                        AppLog.w(TAG, "Interactive sign-in failed: ${exception.errorCode}")
                         continuation.resumeWithException(OneDriveException("Sign-in failed: ${exception.errorCode}", exception))
                     }
                 }
@@ -105,7 +109,8 @@ internal class MsalSession(context: Context) {
             AppLog.w(TAG, "Account lookup failed: ${exception.errorCode}")
             throw OneDriveException("Account lookup failed: ${exception.errorCode}", exception)
         } ?: throw OneDriveReconnectRequired()
-        val authority = app.configuration.defaultAuthority.authorityURL.toString()
+        val authority = account.authority.takeIf { it.isNotBlank() }
+            ?: app.configuration.defaultAuthority.authorityURL.toString()
         return suspendCancellableCoroutine { continuation ->
             val parameters = AcquireTokenSilentParameters.Builder()
                 .forAccount(account)
@@ -118,7 +123,12 @@ internal class MsalSession(context: Context) {
 
                     override fun onError(exception: MsalException) {
                         if (!continuation.isActive) return
-                        if (exception is MsalUiRequiredException) {
+                        if (exception !is MsalUiRequiredException &&
+                            MsalErrors.needsAdminConsent(exception.errorCode, exception.message)
+                        ) {
+                            AppLog.w(TAG, "Silent token needs admin consent: ${exception.errorCode}")
+                            continuation.resumeWithException(OneDriveAdminConsentRequired())
+                        } else if (exception is MsalUiRequiredException) {
                             AppLog.w(TAG, "Silent token needs interaction: ${exception.errorCode}")
                             continuation.resumeWithException(OneDriveReconnectRequired())
                         } else {

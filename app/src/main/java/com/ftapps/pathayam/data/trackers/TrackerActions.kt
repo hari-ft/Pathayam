@@ -1,5 +1,6 @@
 package com.ftapps.pathayam.data.trackers
 
+import android.content.Context
 import com.ftapps.pathayam.data.Actor
 import com.ftapps.pathayam.data.ActivityLog
 import com.ftapps.pathayam.data.Fs
@@ -7,6 +8,7 @@ import com.ftapps.pathayam.data.commitInBackground
 import com.ftapps.pathayam.data.model.Appliance
 import com.ftapps.pathayam.data.model.Loan
 import com.ftapps.pathayam.data.model.Refill
+import com.ftapps.pathayam.work.ReminderWorker
 import com.google.firebase.firestore.DocumentReference
 import com.google.firebase.firestore.SetOptions
 import java.time.LocalDate
@@ -33,7 +35,8 @@ data class LoanForm(
     val date: LocalDate,
 )
 
-class TrackerActions(private val hid: String, private val actor: Actor) {
+class TrackerActions(context: Context, private val hid: String, private val actor: Actor) {
+    private val appContext = context.applicationContext
 
     fun saveRefill(id: String?, form: RefillForm) {
         val ref = id?.let { Fs.refills(hid).document(it) } ?: Fs.refills(hid).document()
@@ -91,6 +94,7 @@ class TrackerActions(private val hid: String, private val actor: Actor) {
         batch.set(ref, data, SetOptions.merge())
         ActivityLog.add(batch, hid, actor, ActivityLog.TRACKER_CHANGED, target)
         batch.commitInBackground(TAG, "$what ${ref.id}")
+        ReminderWorker.runNow(appContext)
     }
 
     private fun delete(ref: DocumentReference, target: String, what: String) {
@@ -98,6 +102,7 @@ class TrackerActions(private val hid: String, private val actor: Actor) {
         batch.delete(ref)
         ActivityLog.add(batch, hid, actor, ActivityLog.TRACKER_CHANGED, target)
         batch.commitInBackground(TAG, "$what ${ref.id}")
+        ReminderWorker.runNow(appContext)
     }
 
     private fun String?.clean(): String? = this?.trim()?.takeIf { it.isNotEmpty() }

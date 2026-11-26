@@ -11,7 +11,11 @@ import com.ftapps.pathayam.data.Actor
 import com.ftapps.pathayam.data.backup.BackupNotOwnerException
 import com.ftapps.pathayam.data.backup.BackupService
 import com.ftapps.pathayam.data.backup.OneDriveBackup
+import com.ftapps.pathayam.data.backup.RestoreFailedException
+import com.ftapps.pathayam.data.backup.SafetyBackup
+import com.ftapps.pathayam.data.backup.SafetyBackupResult
 import com.ftapps.pathayam.data.isPermissionDenied
+import com.ftapps.pathayam.data.onedrive.OneDriveAdminConsentRequired
 import com.ftapps.pathayam.data.onedrive.OneDriveException
 import com.ftapps.pathayam.data.onedrive.OneDriveReconnectRequired
 import com.ftapps.pathayam.data.onedrive.OneDriveSignInCancelled
@@ -38,7 +42,7 @@ import kotlinx.coroutines.launch
 
 enum class BackupBusy { CONNECTING, BACKING_UP, PREPARING, OPENING }
 
-enum class RestoreSource { ONEDRIVE, FILE }
+enum class RestoreSource { ONEDRIVE, FILE, SAFETY }
 
 data class PendingRestore(val archive: BackupArchive, val source: RestoreSource)
 
@@ -46,7 +50,11 @@ sealed interface RestoreStatus {
     data object Idle : RestoreStatus
     data class Running(val progress: Float) : RestoreStatus
     data object Done : RestoreStatus
-    data class Failed(@StringRes val message: Int) : RestoreStatus
+    data class Failed(
+        @StringRes val message: Int,
+        val safety: SafetyBackupResult? = null,
+        val dataChanged: Boolean = false,
+    ) : RestoreStatus
 }
 
 data class BackupUiState(
@@ -58,6 +66,7 @@ data class BackupUiState(
     val busy: BackupBusy? = null,
     val pending: PendingRestore? = null,
     val restore: RestoreStatus = RestoreStatus.Idle,
+    val safetyBackups: List<SafetyBackup> = emptyList(),
 )
 
 sealed interface BackupEvent {
@@ -84,10 +93,36 @@ class BackupViewModel(private val container: AppContainer, private val hid: Stri
 
     fun refresh() {
         viewModelScope.launch {
+            loadSafetyBackups()
             val connected = service.isOneDriveConnected()
             _state.update { it.copy(connected = connected, lastBackup = service.lastBackup(hid)) }
             if (connected) loadFiles()
         }
+    }
+
+    private suspend fun loadSafetyBackups() {
+        val safety = try {
+            service.safetyBackups(hid)
+        } catch (exception: CancellationException) {
+            throw exception
+        } catch (exception: Exception) {
+            AppLog.w(TAG, "List safety backups failed: ${exception.javaClass.simpleName}")
+            emptyList()
+        }
+        _state.update { it.copy(safetyBackups = safety) }
+    }
+
+    fun openSafety(backup: SafetyBackup) = runBusy(BackupBusy.OPENING, "Open safety backup") {
+        val archive = service.readSafetyBackup(hid, backup.fileName)
+        _state.update { it.copy(pending = PendingRestore(archive, RestoreSource.SAFETY)) }
+    }
+
+    fun restoreLatestSafety() {
+        val failed = _state.value.restore as? RestoreStatus.Failed
+        val name = failed?.safety?.fileName
+        val backup = _state.value.safetyBackups.firstOrNull { it.fileName == name } ?: _state.value.safetyBackups.firstOrNull()
+        _state.update { it.copy(restore = RestoreStatus.Idle) }
+        if (backup != null) openSafety(backup)
     }
 
     private suspend fun loadFiles() {
@@ -166,12 +201,19 @@ class BackupViewModel(private val container: AppContainer, private val hid: Stri
                     _state.update { it.copy(restore = RestoreStatus.Running(progress)) }
                 }
                 _state.update { it.copy(restore = RestoreStatus.Done) }
+                loadSafetyBackups()
                 if (_state.value.connected == true) loadFiles()
             } catch (exception: TimeoutCancellationException) {
                 AppLog.w(TAG, "Restore timed out")
                 _state.update { it.copy(restore = RestoreStatus.Failed(R.string.backup_error_offline)) }
             } catch (exception: CancellationException) {
                 throw exception
+            } catch (exception: RestoreFailedException) {
+                AppLog.e(TAG, "Restore failed: ${exception.reason.javaClass.simpleName}, data changed ${exception.dataChanged}")
+                loadSafetyBackups()
+                _state.update {
+                    it.copy(restore = RestoreStatus.Failed(messageFor(exception.reason), exception.safety, exception.dataChanged))
+                }
             } catch (exception: Exception) {
                 AppLog.e(TAG, "Restore failed: ${exception.javaClass.simpleName}")
                 _state.update { it.copy(restore = RestoreStatus.Failed(messageFor(exception))) }
@@ -223,6 +265,8 @@ class BackupViewModel(private val container: AppContainer, private val hid: Stri
             BackupProblem.CORRUPT -> R.string.backup_error_corrupt
         }
         is OneDriveSignInCancelled -> R.string.backup_connect_cancelled
+        is OneDriveAdminConsentRequired -> R.string.backup_error_admin_consent
+        is RestoreFailedException -> messageFor(exception.reason)
         is OneDriveReconnectRequired -> R.string.backup_error_reconnect
         is OneDriveException -> R.string.backup_error_onedrive
         is BackupNotOwnerException -> R.string.backup_owner_only_body
