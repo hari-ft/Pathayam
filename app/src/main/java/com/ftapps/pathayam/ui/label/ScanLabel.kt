@@ -7,8 +7,10 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
@@ -29,8 +31,12 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.SnapshotStateList
+import androidx.compose.runtime.toMutableStateList
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -52,18 +58,23 @@ data class LabelResult(val name: String?, val packSize: Measure?, val price: Dou
 
 private enum class LabelTarget(val label: Int) { NAME(R.string.label_name), SIZE(R.string.label_size), PRICE(R.string.label_price) }
 
+private val stringStateListSaver = listSaver<SnapshotStateList<String>, String>(
+    save = { it.toList() },
+    restore = { it.toMutableStateList() },
+)
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ScanLabelDialog(onDismiss: () -> Unit, onResult: (LabelResult) -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val frontWords = remember { mutableStateListOf<String>() }
-    val tagWords = remember { mutableStateListOf<String>() }
+    val frontWords = rememberSaveable(saver = stringStateListSaver) { mutableStateListOf<String>() }
+    val tagWords = rememberSaveable(saver = stringStateListSaver) { mutableStateListOf<String>() }
     var busy by remember { mutableStateOf(false) }
-    var target by remember { mutableStateOf(LabelTarget.NAME) }
-    val nameWords = remember { mutableStateListOf<String>() }
-    var sizeText by remember { mutableStateOf<String?>(null) }
-    var priceText by remember { mutableStateOf<String?>(null) }
+    var target by rememberSaveable { mutableStateOf(LabelTarget.NAME) }
+    val nameWords = rememberSaveable(saver = stringStateListSaver) { mutableStateListOf<String>() }
+    var sizeText by rememberSaveable { mutableStateOf<String?>(null) }
+    var priceText by rememberSaveable { mutableStateOf<String?>(null) }
     var pendingPath by rememberSaveable { mutableStateOf<String?>(null) }
     var pendingFront by rememberSaveable { mutableStateOf(true) }
 
@@ -109,11 +120,13 @@ fun ScanLabelDialog(onDismiss: () -> Unit, onResult: (LabelResult) -> Unit) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(onClick = { capture(true) }, enabled = !busy) {
                         Icon(painterResource(R.drawable.ic_camera), contentDescription = null)
-                        Text(" " + stringResource(R.string.label_front))
+                        Spacer(Modifier.width(6.dp))
+                        Text(stringResource(R.string.label_front))
                     }
                     OutlinedButton(onClick = { capture(false) }, enabled = !busy) {
                         Icon(painterResource(R.drawable.ic_camera), contentDescription = null)
-                        Text(" " + stringResource(R.string.label_tag))
+                        Spacer(Modifier.width(6.dp))
+                        Text(stringResource(R.string.label_tag))
                     }
                 }
                 if (busy) CircularProgressIndicator()
@@ -132,12 +145,14 @@ fun ScanLabelDialog(onDismiss: () -> Unit, onResult: (LabelResult) -> Unit) {
                         FilterChip(selected = word in nameWords || word == priceText || sizeText?.split(" ")?.contains(word) == true, onClick = { tap(word) }, label = { Text(word) })
                     }
                 }
-                Text(stringResource(R.string.label_name) + ": " + nameWords.joinToString(" ").ifBlank { "—" }, fontWeight = FontWeight.SemiBold)
-                Row {
-                    Text(stringResource(R.string.label_size) + ": " + (measure?.let { "${Formats.plain(it.quantity)} ${it.unit?.key.orEmpty()}" } ?: sizeText ?: "—"), fontWeight = FontWeight.SemiBold)
+                val notChosen = stringResource(R.string.label_not_chosen)
+                val sizeShown = measure?.let { stringResource(R.string.label_size_value, Formats.plain(it.quantity), it.unit?.key.orEmpty()).trim() } ?: sizeText ?: notChosen
+                Text(stringResource(R.string.label_field_value, stringResource(R.string.label_name), nameWords.joinToString(" ").ifBlank { notChosen }), fontWeight = FontWeight.SemiBold)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(stringResource(R.string.label_field_value, stringResource(R.string.label_size), sizeShown), fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f, fill = false))
                     if (sizeText != null) InputChip(selected = false, onClick = { sizeText = null }, label = { Text(stringResource(R.string.action_clear)) })
                 }
-                Text(stringResource(R.string.label_price) + ": " + (price?.let(Formats::money) ?: "—"), fontWeight = FontWeight.SemiBold)
+                Text(stringResource(R.string.label_field_value, stringResource(R.string.label_price), price?.let(Formats::money) ?: notChosen), fontWeight = FontWeight.SemiBold)
             }
         },
         confirmButton = {

@@ -1,13 +1,22 @@
 package com.ftapps.pathayam.ui.bills
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.saveable.rememberSaveable
+import com.ftapps.pathayam.ui.common.ConfirmDialog
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -46,7 +55,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.compose.currentStateAsState
 import androidx.navigation.NavHostController
 import com.ftapps.pathayam.R
 import com.ftapps.pathayam.data.BillDraft
@@ -76,36 +88,74 @@ fun ManualPurchaseScreen(nav: NavHostController, session: SessionState.Ready) {
     val container = appContainer()
     val items by container.store.items.collectAsStateWithLifecycle()
     val shops by container.store.shops.collectAsStateWithLifecycle()
+    var ready by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
-        if (container.billDraft.value?.source != Purchase.SOURCE_MANUAL) {
-            container.billDraft.value = DraftBuilder.manual(items.filter { it.onBuyList && it.inCart }, shops)
+        val existing = container.billDraft.restore(session.hid)
+        if (existing?.source != Purchase.SOURCE_MANUAL) {
+            container.billDraft.set(DraftBuilder.manual(session.hid, items.filter { it.onBuyList && it.inCart }, shops))
         }
+        ready = true
     }
-    ReviewScreen(nav, session)
+    if (ready) ReviewScreen(nav, session)
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ReviewScreen(nav: NavHostController, session: SessionState.Ready) {
     val container = appContainer()
-    val draftState by container.billDraft.collectAsStateWithLifecycle()
+    val draftState by container.billDraft.draft.collectAsStateWithLifecycle()
+    var restoring by remember { mutableStateOf(draftState?.hid != session.hid) }
+    LaunchedEffect(session.hid) {
+        container.billDraft.restore(session.hid)
+        restoring = false
+    }
+    val lifecycleState by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
+    val draft = draftState?.takeIf { it.hid == session.hid }
+    if (draft == null) {
+        if (!restoring && lifecycleState.isAtLeast(Lifecycle.State.RESUMED)) {
+            ScreenScaffold(title = stringResource(R.string.review_title), onBack = { nav.popBackStack() }) { padding ->
+                Column(Modifier.padding(padding).fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                    Text(stringResource(R.string.review_draft_lost), style = MaterialTheme.typography.bodyLarge)
+                    Button(onClick = { nav.popBackStack() }) { Text(stringResource(R.string.action_back)) }
+                }
+            }
+        }
+        return
+    }
+    ReviewContent(nav, session, draft)
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ReviewContent(nav: NavHostController, session: SessionState.Ready, draft: BillDraft) {
+    val container = appContainer()
     val items by container.store.items.collectAsStateWithLifecycle()
     val allItems by container.store.allItems.collectAsStateWithLifecycle()
     val shops by container.store.shops.collectAsStateWithLifecycle()
     val categories by container.store.categories.collectAsStateWithLifecycle()
     val service = remember(session.hid, session.actor) { PurchaseService(session.hid, session.actor) }
     val scope = rememberCoroutineScope()
-    val draft = draftState ?: return
     val byId = remember(items) { items.associateBy { it.id } }
-    var pickingFor by remember { mutableStateOf<Long?>(null) }
-    var pickingDate by remember { mutableStateOf(false) }
+    var pickingFor by rememberSaveable { mutableStateOf<Long?>(null) }
+    var pickingDate by rememberSaveable { mutableStateOf(false) }
     var duplicateWarning by remember { mutableStateOf(false) }
+    var confirmDiscard by remember { mutableStateOf(false) }
+    var edited by rememberSaveable { mutableStateOf(false) }
     var totalText by remember(draft.total) { mutableStateOf(draft.total?.let(Formats::plain).orEmpty()) }
 
     fun update(transform: (BillDraft) -> BillDraft) {
-        container.billDraft.value = container.billDraft.value?.let(transform)
+        edited = true
+        container.billDraft.update(transform)
     }
     fun updateLine(key: Long, transform: (DraftLine) -> DraftLine) = update { d -> d.copy(lines = d.lines.map { if (it.key == key) transform(it) else it }) }
+
+    fun discardAndLeave() {
+        container.billDraft.clear()
+        nav.popBackStack()
+    }
+    fun leave() {
+        if (edited || draft.source == Purchase.SOURCE_BILL) confirmDiscard = true else discardAndLeave()
+    }
 
     val problems = draft.lines.mapNotNull { line -> service.problem(line, byId)?.let { line.key to it } }.toMap()
     val shopMissing = draft.shopId == null && draft.shopName.isBlank()
@@ -121,24 +171,28 @@ fun ReviewScreen(nav: NavHostController, session: SessionState.Ready) {
             saveError = true
             return
         }
-        container.billDraft.value = null
+        container.billDraft.clear()
         val current = nav.currentDestination?.id
-        nav.navigate(Routes.summary(id)) { if (current != null) popUpTo(current) { inclusive = true } }
+        nav.navigate(Routes.summary(id)) {
+            if (current != null) popUpTo(current) { inclusive = true }
+            launchSingleTop = true
+        }
     }
 
+    BackHandler(enabled = !saving) { leave() }
     ScreenScaffold(
         title = stringResource(if (draft.source == Purchase.SOURCE_BILL) R.string.review_title else R.string.review_manual_title),
-        onBack = { container.billDraft.value = null; nav.popBackStack() },
+        onBack = { if (!saving) leave() },
         bottomBar = {
             Surface(tonalElevation = 6.dp) {
-                Column(Modifier.fillMaxWidth().padding(16.dp)) {
+                Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(16.dp)) {
                     Text(stringResource(R.string.review_lines_total, Formats.money(draft.linesTotal)), style = MaterialTheme.typography.bodyMedium)
                     if (saveError) Text(stringResource(R.string.review_too_long), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                     Button(
                         onClick = {
                             saving = true
                             scope.launch {
-                                if (service.duplicateExists(draft)) {
+                                if (service.duplicateExists(draft, shops)) {
                                     duplicateWarning = true
                                     saving = false
                                 } else {
@@ -155,7 +209,7 @@ fun ReviewScreen(nav: NavHostController, session: SessionState.Ready) {
             }
         },
     ) { padding ->
-        LazyColumn(Modifier.padding(padding).fillMaxSize().imePadding(), contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        LazyColumn(Modifier.padding(padding).consumeWindowInsets(padding).imePadding().fillMaxSize(), contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             item { Text(stringResource(R.string.review_body), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
             item {
                 Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer), shape = RoundedCornerShape(20.dp)) {
@@ -165,14 +219,14 @@ fun ReviewScreen(nav: NavHostController, session: SessionState.Ready) {
                             selected = shops.firstOrNull { it.id == draft.shopId },
                             options = shops,
                             display = { it.name },
-                            onSelect = { shop -> update { it.copy(shopId = shop?.id, shopName = shop?.name ?: it.shopName) } },
+                            onSelect = { shop -> update { it.copy(shopId = shop?.id, shopName = shop?.name.orEmpty()) } },
                             allowNone = true,
                         )
                         if (draft.shopId == null) {
                             OutlinedTextField(
                                 value = draft.shopName,
                                 onValueChange = { value -> update { it.copy(shopName = value.take(60)) } },
-                                label = { Text(stringResource(R.string.review_shop_new, "")) },
+                                label = { Text(stringResource(R.string.review_shop_new_name)) },
                                 isError = shopMissing,
                                 supportingText = if (shopMissing) { { Text(stringResource(R.string.review_shop_required)) } } else null,
                                 singleLine = true,
@@ -183,7 +237,8 @@ fun ReviewScreen(nav: NavHostController, session: SessionState.Ready) {
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                             OutlinedButton(onClick = { pickingDate = true }) {
                                 Icon(Icons.Default.DateRange, contentDescription = stringResource(R.string.review_date))
-                                Text(" " + Formats.date(draft.date))
+                                Spacer(Modifier.width(8.dp))
+                                Text(Formats.date(draft.date))
                             }
                             OutlinedTextField(
                                 value = totalText,
@@ -218,7 +273,8 @@ fun ReviewScreen(nav: NavHostController, session: SessionState.Ready) {
                     }
                 }) {
                     Icon(Icons.Default.Add, contentDescription = null)
-                    Text(" " + stringResource(R.string.review_add_line))
+                    Spacer(Modifier.width(8.dp))
+                    Text(stringResource(R.string.review_add_line))
                 }
             }
         }
@@ -227,7 +283,7 @@ fun ReviewScreen(nav: NavHostController, session: SessionState.Ready) {
     pickingFor?.let { key ->
         ItemPickerDialog(items = items, onDismiss = { pickingFor = null }) { picked ->
             pickingFor = null
-            updateLine(key) { it.copy(itemId = picked.id, newName = null, unit = if (it.unit.isBlank()) picked.unit else it.unit, text = it.text.ifBlank { picked.name }) }
+            updateLine(key) { it.copy(itemId = picked.id, newName = null, unit = if (it.unitFromBill && it.unit.isNotBlank()) it.unit else picked.unit, text = it.text.ifBlank { picked.name }) }
         }
     }
     if (pickingDate) {
@@ -260,8 +316,22 @@ fun ReviewScreen(nav: NavHostController, session: SessionState.Ready) {
             dismissButton = { TextButton(onClick = { duplicateWarning = false }) { Text(stringResource(R.string.action_cancel)) } },
         )
     }
+    if (confirmDiscard) {
+        ConfirmDialog(
+            title = stringResource(R.string.review_discard_title),
+            message = stringResource(R.string.review_discard_body),
+            confirmLabel = stringResource(R.string.review_discard),
+            destructive = true,
+            onConfirm = {
+                confirmDiscard = false
+                discardAndLeave()
+            },
+            onDismiss = { confirmDiscard = false },
+        )
+    }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ReviewLine(
     line: DraftLine,
@@ -305,7 +375,7 @@ private fun ReviewLine(
                                 MatchSource.NONE -> ""
                             }
                             if (line.itemId == line.suggestedItemId && source.isNotEmpty()) {
-                                Text("${stringResource(R.string.review_confidence, (line.confidence * 100).toInt())} · $source", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                                Text(stringResource(R.string.review_confidence_source, (line.confidence * 100).toInt(), source), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
                             }
                         }
                         line.newName != null -> OutlinedTextField(
@@ -337,7 +407,7 @@ private fun ReviewLine(
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     modifier = Modifier.weight(1f),
                 )
-                UnitDropdown(stringResource(R.string.review_unit), line.unit, { unit -> onChange { it.copy(unit = unit ?: it.unit) } }, Modifier.weight(1.1f))
+                UnitDropdown(stringResource(R.string.review_unit), line.unit, { unit -> onChange { it.copy(unit = unit ?: it.unit, unitFromBill = it.unitFromBill || unit != null) } }, Modifier.weight(1.1f))
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(
@@ -363,7 +433,7 @@ private fun ReviewLine(
                 LineProblem.BAD_QUANTITY -> Text(stringResource(R.string.review_problem_quantity), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                 null -> Unit
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 AssistChip(onClick = onPick, label = { Text(stringResource(R.string.review_change_match)) })
                 AssistChip(onClick = { onChange { it.copy(itemId = null, newName = it.newName ?: DraftBuilder.cleanName(it.text)) } }, label = { Text(stringResource(R.string.review_make_new)) })
                 AssistChip(onClick = { onChange { it.copy(skip = true) } }, label = { Text(stringResource(R.string.review_skip)) })

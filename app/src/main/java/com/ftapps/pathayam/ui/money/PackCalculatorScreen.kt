@@ -4,10 +4,13 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -28,8 +31,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.SnapshotStateList
+import androidx.compose.runtime.toMutableStateList
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -48,12 +54,32 @@ import com.ftapps.pathayam.ui.items.UnitDropdown
 import com.ftapps.pathayam.ui.label.ScanLabelDialog
 import com.ftapps.pathayam.util.Formats
 
-private data class PackInput(val label: String = "", val price: String = "", val quantity: String = "1", val unit: String = UnitKey.PACK.key, val packSize: String = "", val packUnit: String? = UnitKey.G.key)
+private data class PackInput(val label: String = "", val price: String = "", val quantity: String = "1", val unit: String = UnitKey.PACK.key, val packSize: String = "", val packUnit: String? = UnitKey.G.key) {
+    fun toFields(): List<String> = listOf(label, price, quantity, unit, packSize, packUnit.orEmpty())
+
+    companion object {
+        const val FIELD_COUNT = 6
+
+        fun fromFields(fields: List<String>): PackInput = PackInput(
+            label = fields[0],
+            price = fields[1],
+            quantity = fields[2],
+            unit = fields[3],
+            packSize = fields[4],
+            packUnit = fields[5].ifEmpty { null },
+        )
+    }
+}
+
+private val packInputListSaver = listSaver<SnapshotStateList<PackInput>, String>(
+    save = { inputs -> inputs.flatMap { it.toFields() } },
+    restore = { fields -> fields.chunked(PackInput.FIELD_COUNT).map(PackInput::fromFields).toMutableStateList() },
+)
 
 @Composable
 fun PackCalculatorScreen(nav: NavHostController) {
-    val inputs = remember { mutableStateListOf(PackInput(), PackInput()) }
-    var scanFor by remember { mutableStateOf<Int?>(null) }
+    val inputs = rememberSaveable(saver = packInputListSaver) { mutableStateListOf(PackInput(), PackInput()) }
+    var scanFor by rememberSaveable { mutableStateOf<Int?>(null) }
     val options = inputs.mapIndexed { index, input ->
         PackOption(
             label = input.label.ifBlank { "#${index + 1}" },
@@ -66,7 +92,7 @@ fun PackCalculatorScreen(nav: NavHostController) {
     }
     val results = PackComparison.compare(options)
     ScreenScaffold(title = stringResource(R.string.pack_title), onBack = { nav.popBackStack() }) { padding ->
-        LazyColumn(Modifier.padding(padding).fillMaxSize().imePadding(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        LazyColumn(Modifier.padding(padding).consumeWindowInsets(padding).imePadding().fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             item { Text(stringResource(R.string.pack_body), color = MaterialTheme.colorScheme.onSurfaceVariant) }
             itemsIndexed(inputs) { index, input ->
                 val result = results.getOrNull(index)
@@ -112,7 +138,8 @@ fun PackCalculatorScreen(nav: NavHostController) {
             item {
                 OutlinedButton(onClick = { inputs.add(PackInput()) }) {
                     Icon(Icons.Default.Add, contentDescription = null)
-                    Text(" " + stringResource(R.string.pack_add))
+                    Spacer(Modifier.width(6.dp))
+                    Text(stringResource(R.string.pack_add))
                 }
             }
         }

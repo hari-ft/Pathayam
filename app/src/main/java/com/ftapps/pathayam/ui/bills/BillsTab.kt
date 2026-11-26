@@ -2,8 +2,12 @@ package com.ftapps.pathayam.ui.bills
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -45,6 +49,7 @@ import com.google.firebase.firestore.Query
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun BillsTabScreen(nav: NavHostController, session: SessionState.Ready) {
     val purchases by produceState(initialValue = emptyList<Purchase>(), session.hid) {
@@ -54,11 +59,11 @@ fun BillsTabScreen(nav: NavHostController, session: SessionState.Ready) {
             .collect { value = it }
     }
     Scaffold(
-        topBar = { HouseholdTopBar(session, stringResource(R.string.bills_title), onAddHousehold = { nav.navigate(Routes.HOUSEHOLD_ADD) }) },
+        topBar = { HouseholdTopBar(session, stringResource(R.string.bills_title), onAddHousehold = { nav.navigate(Routes.HOUSEHOLD_ADD) { launchSingleTop = true } }) },
         bottomBar = { BottomTabs(nav) },
         floatingActionButton = {
             ExtendedFloatingActionButton(
-                onClick = { nav.navigate(Routes.SCAN) },
+                onClick = { nav.navigate(Routes.SCAN) { launchSingleTop = true } },
                 icon = { Icon(painterResource(R.drawable.ic_camera), contentDescription = null) },
                 text = { Text(stringResource(R.string.bills_scan)) },
             )
@@ -67,18 +72,23 @@ fun BillsTabScreen(nav: NavHostController, session: SessionState.Ready) {
         LazyColumn(Modifier.padding(padding).fillMaxSize(), contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 96.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             item { SyncBanner() }
             item {
-                Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = { nav.navigate(Routes.MANUAL_PURCHASE) }) {
+                FlowRow(
+                    Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    OutlinedButton(onClick = { nav.navigate(Routes.MANUAL_PURCHASE) { launchSingleTop = true } }) {
                         Icon(Icons.Default.Add, contentDescription = null)
-                        Text(" " + stringResource(R.string.bills_manual))
+                        Spacer(Modifier.width(8.dp))
+                        Text(stringResource(R.string.bills_manual))
                     }
-                    OutlinedButton(onClick = { nav.navigate(Routes.MONEY) }) { Text(stringResource(R.string.more_money)) }
+                    OutlinedButton(onClick = { nav.navigate(Routes.MONEY) { launchSingleTop = true } }) { Text(stringResource(R.string.more_money)) }
                 }
             }
             if (purchases.isEmpty()) item { EmptyState(Icons.Default.Add, stringResource(R.string.bills_empty), stringResource(R.string.bills_empty_body)) }
             items(purchases, key = { it.id }) { purchase ->
                 Card(
-                    onClick = { nav.navigate(Routes.purchase(purchase.id)) },
+                    onClick = { nav.navigate(Routes.purchase(purchase.id)) { launchSingleTop = true } },
                     shape = RoundedCornerShape(18.dp),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
                     modifier = Modifier.fillMaxWidth(),
@@ -91,7 +101,7 @@ fun BillsTabScreen(nav: NavHostController, session: SessionState.Ready) {
                                     Formats.date(purchase.date),
                                     stringResource(if (purchase.source == Purchase.SOURCE_BILL) R.string.bills_source_bill else R.string.bills_source_manual),
                                     pluralItems(purchase.lines.size),
-                                ).joinToString(" · "),
+                                ).joinToString(stringResource(R.string.bills_separator)),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )

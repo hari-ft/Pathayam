@@ -14,6 +14,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
@@ -85,10 +88,12 @@ fun ScanBillScreen(nav: NavHostController, session: SessionState.Ready) {
     var pending by rememberSaveable { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf(false) }
+    var unreadable by remember { mutableStateOf(listOf<Int>()) }
 
     fun discard() {
         pages.mapNotNull { it.file }.forEach { it.delete() }
         saved = emptyList()
+        unreadable = emptyList()
     }
 
     val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
@@ -105,22 +110,38 @@ fun ScanBillScreen(nav: NavHostController, session: SessionState.Ready) {
     fun read() {
         busy = true
         failed = false
+        unreadable = emptyList()
         scope.launch {
             try {
                 val current = pages
-                val lines = current.mapIndexed { index, page -> Ocr.lines(context, page.uri, index) }.flatten()
-                withContext(Dispatchers.IO) { current.mapNotNull { it.file }.forEach { it.delete() } }
-                saved = emptyList()
-                val rows = BillRows.build(lines)
+                val results = current.mapIndexed { index, page ->
+                    val missing = withContext(Dispatchers.IO) { page.file?.exists() == false }
+                    if (missing) null else Ocr.lines(context, page.uri, index)
+                }
+                val unreadPages = results.indices.filter { results[it] == null }
+                if (unreadPages.isNotEmpty()) {
+                    val keep = current.filterIndexed { index, _ -> index !in unreadPages }
+                    withContext(Dispatchers.IO) { current.filterIndexed { index, _ -> index in unreadPages }.mapNotNull { it.file }.forEach { it.delete() } }
+                    saved = keep.map(Page::encode)
+                    unreadable = unreadPages.map { it + 1 }
+                    return@launch
+                }
+                val rows = BillRows.build(results.filterNotNull().flatten())
                 val parsed = withContext(Dispatchers.Default) { BillParser.parse(rows, DraftBuilder.knownShopNames(shops)) }
                 if (parsed.lines.isEmpty()) {
                     failed = true
                 } else {
                     val shop = DraftBuilder.matchShop(parsed.shopName, shops)
                     val learned = PurchaseService(session.hid, session.actor).learnedMatches(shop?.id)
-                    container.billDraft.value = DraftBuilder.fromParsed(parsed, shop, learned, items)
+                    container.billDraft.set(DraftBuilder.fromParsed(session.hid, parsed, shop, learned, items))
                     AppLog.i("Scan", "Bill read: ${parsed.lines.size} lines")
-                    nav.navigate(Routes.REVIEW) { popUpTo(Routes.SCAN) { inclusive = true } }
+                    nav.navigate(Routes.REVIEW) {
+                        popUpTo(Routes.SCAN) { inclusive = true }
+                        launchSingleTop = true
+                    }
+                    val files = current.mapNotNull { it.file }
+                    saved = emptyList()
+                    container.app.appScope.launch(Dispatchers.IO) { files.forEach { it.delete() } }
                 }
             } catch (error: Exception) {
                 AppLog.e("Scan", "Bill reading failed", error)
@@ -147,7 +168,8 @@ fun ScanBillScreen(nav: NavHostController, session: SessionState.Ready) {
                     camera.launch(Captures.uriFor(context, file))
                 }, enabled = !busy) {
                     Icon(painterResource(R.drawable.ic_camera), contentDescription = null)
-                    Text(" " + stringResource(R.string.scan_add_photo))
+                    Spacer(Modifier.width(8.dp))
+                    Text(stringResource(R.string.scan_add_photo))
                 }
                 FilledTonalButton(onClick = { gallery.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }, enabled = !busy) {
                     Text(stringResource(R.string.scan_add_gallery))
@@ -163,6 +185,7 @@ fun ScanBillScreen(nav: NavHostController, session: SessionState.Ready) {
                 Text(stringResource(R.string.scan_reading))
             }
             if (failed) ErrorCard(stringResource(R.string.scan_nothing))
+            if (unreadable.isNotEmpty()) ErrorCard(pluralStringResource(R.plurals.scan_unreadable, unreadable.size, unreadable.size))
         }
     }
 }

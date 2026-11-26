@@ -49,7 +49,7 @@ import com.ftapps.pathayam.ui.common.ScreenScaffold
 import com.ftapps.pathayam.ui.common.SectionTitle
 import com.ftapps.pathayam.ui.common.appContainer
 import com.ftapps.pathayam.ui.main.Routes
-import com.ftapps.pathayam.ui.main.navigateTab
+import androidx.navigation.NavGraph.Companion.findStartDestination
 import com.ftapps.pathayam.ui.theme.BrandGradient
 import com.ftapps.pathayam.util.Formats
 import kotlinx.coroutines.flow.catch
@@ -83,6 +83,7 @@ fun PurchaseDetailScreen(nav: NavHostController, session: SessionState.Ready, id
     val scope = rememberCoroutineScope()
     var confirmUndo by remember { mutableStateOf(false) }
     var undoFailed by remember { mutableStateOf(false) }
+    var undoing by remember { mutableStateOf(false) }
     val memberIds = session.members.map { it.uid }.toSet()
     ScreenScaffold(title = purchase?.shopName ?: stringResource(R.string.purchase_title), onBack = { nav.popBackStack() }) { padding ->
         if (purchase == null) {
@@ -94,7 +95,7 @@ fun PurchaseDetailScreen(nav: NavHostController, session: SessionState.Ready, id
                 Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer), shape = RoundedCornerShape(22.dp)) {
                     Column(Modifier.fillMaxWidth().padding(16.dp)) {
                         Text(Formats.money(purchase.total), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-                        Text(listOf(Formats.date(purchase.date), stringResource(if (purchase.source == Purchase.SOURCE_BILL) R.string.bills_source_bill else R.string.bills_source_manual)).joinToString(" · "))
+                        Text(listOf(Formats.date(purchase.date), stringResource(if (purchase.source == Purchase.SOURCE_BILL) R.string.bills_source_bill else R.string.bills_source_manual)).joinToString(stringResource(R.string.bills_separator)))
                         Text(
                             stringResource(R.string.purchase_by, if (purchase.addedBy in memberIds) purchase.addedByName else stringResource(R.string.former_member)),
                             style = MaterialTheme.typography.bodySmall,
@@ -107,8 +108,11 @@ fun PurchaseDetailScreen(nav: NavHostController, session: SessionState.Ready, id
                     Column(Modifier.weight(1f)) {
                         Text(line.name, fontWeight = FontWeight.SemiBold)
                         Text(
-                            "${Formats.quantity(line.quantity, line.unit)} · ${stringResource(if (line.planned) R.string.purchase_planned else R.string.purchase_unplanned)}" +
-                                (line.mrp?.let { " · " + stringResource(R.string.mrp_value, Formats.money(it)) } ?: ""),
+                            listOfNotNull(
+                                Formats.quantity(line.quantity, line.unit),
+                                stringResource(if (line.planned) R.string.purchase_planned else R.string.purchase_unplanned),
+                                line.mrp?.let { stringResource(R.string.mrp_value, Formats.money(it)) },
+                            ).joinToString(stringResource(R.string.bills_separator)),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -118,8 +122,10 @@ fun PurchaseDetailScreen(nav: NavHostController, session: SessionState.Ready, id
             }
             item {
                 Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Button(onClick = { nav.navigate(Routes.summary(purchase.id)) }, modifier = Modifier.weight(1f)) { Text(stringResource(R.string.purchase_summary)) }
-                    OutlinedButton(onClick = { confirmUndo = true }, modifier = Modifier.weight(1f)) { Text(stringResource(R.string.purchase_undo)) }
+                    Button(onClick = { nav.navigate(Routes.summary(purchase.id)) { launchSingleTop = true } }, modifier = Modifier.weight(1f)) { Text(stringResource(R.string.purchase_summary)) }
+                    OutlinedButton(onClick = { confirmUndo = true }, enabled = !undoing, modifier = Modifier.weight(1f)) {
+                        Text(stringResource(if (undoing) R.string.purchase_undoing else R.string.purchase_undo))
+                    }
                 }
             }
             if (undoFailed) item { Text(stringResource(R.string.error_offline), color = MaterialTheme.colorScheme.error) }
@@ -133,9 +139,14 @@ fun PurchaseDetailScreen(nav: NavHostController, session: SessionState.Ready, id
             destructive = true,
             onConfirm = {
                 confirmUndo = false
-                scope.launch {
-                    val done = runCatching { PurchaseService(session.hid, session.actor).undo(purchase, allItems) }.getOrNull()
-                    if (done == null) undoFailed = true else nav.popBackStack()
+                if (!undoing) {
+                    undoing = true
+                    undoFailed = false
+                    scope.launch {
+                        val done = runCatching { PurchaseService(session.hid, session.actor).undo(purchase, allItems) }.getOrNull()
+                        undoing = false
+                        if (done == null) undoFailed = true else nav.popBackStack()
+                    }
                 }
             },
             onDismiss = { confirmUndo = false },
@@ -160,17 +171,19 @@ fun TripSummaryScreen(nav: NavHostController, session: SessionState.Ready, id: S
             TripSummaryCalculator.summarise(planned, lines, purchase.total)
         }
         val basisByName = purchase.lines.associate { it.name to it.basis }
+        val plannedBought = trip.plannedBought.map { stringResource(R.string.summary_amount_line, it.name, Formats.money(it.amount)) }
+        val unplannedBought = trip.unplannedBought.map { stringResource(R.string.summary_amount_line, it.name, Formats.money(it.amount)) }
         LazyColumn(Modifier.padding(padding).fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             item {
                 Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp)).background(BrandGradient).padding(20.dp)) {
                     Text(stringResource(R.string.summary_total), color = Color.White.copy(alpha = 0.85f))
                     Text(Formats.money(trip.totalPaid), color = Color.White, style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Bold)
-                    if (trip.savedVsMrp > 0) Text("${stringResource(R.string.summary_saved)}: ${Formats.money(trip.savedVsMrp)}", color = Color.White)
+                    if (trip.savedVsMrp > 0) Text(stringResource(R.string.summary_saved_value, Formats.money(trip.savedVsMrp)), color = Color.White)
                 }
             }
-            summarySection(R.string.summary_planned_bought, trip.plannedBought.map { "${it.name} · ${Formats.money(it.amount)}" })
+            summarySection(R.string.summary_planned_bought, plannedBought)
             summarySection(R.string.summary_planned_missed, trip.plannedMissed.map { it.name })
-            summarySection(R.string.summary_unplanned, trip.unplannedBought.map { "${it.name} · ${Formats.money(it.amount)}" })
+            summarySection(R.string.summary_unplanned, unplannedBought)
             item {
                 if (trip.costlierThanLast.isNotEmpty()) {
                     SectionTitle(stringResource(R.string.summary_costlier), Modifier.padding(0.dp))
@@ -189,7 +202,15 @@ fun TripSummaryScreen(nav: NavHostController, session: SessionState.Ready, id: S
                 }
             }
             item {
-                Button(onClick = { nav.navigateTab(Routes.BILLS) }, modifier = Modifier.fillMaxWidth()) {
+                Button(
+                    onClick = {
+                        nav.navigate(Routes.BILLS) {
+                            popUpTo(nav.graph.findStartDestination().id)
+                            launchSingleTop = true
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
                     Text(stringResource(R.string.summary_done))
                 }
             }
@@ -202,8 +223,9 @@ private fun androidx.compose.foundation.lazy.LazyListScope.summarySection(title:
     item {
         Card(shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
             Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text("${stringResource(title)} (${lines.size})", style = MaterialTheme.typography.titleMedium)
-                lines.forEach { LabeledValue("•", it) }
+                Text(stringResource(R.string.summary_section_count, stringResource(title), lines.size), style = MaterialTheme.typography.titleMedium)
+                val bullet = stringResource(R.string.summary_bullet)
+                lines.forEach { LabeledValue(bullet, it) }
             }
         }
     }

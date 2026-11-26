@@ -13,7 +13,10 @@
     <string name="money_planned">Planned</string>
     <string name="money_not_planned">Not planned</string>
     <string name="money_unallocated">Not split by item</string>
-    <string name="money_saved_mrp">Saved against MRP</string>
+    <string name="money_saved_mrp_value">Saved against MRP: %1$s</string>
+    <string name="label_field_value">%1$s: %2$s</string>
+    <string name="label_not_chosen">—</string>
+    <string name="label_size_value">%1$s %2$s</string>
     <string name="money_rises">Biggest price rises this month</string>
     <string name="money_paid_more">Paid more than last time</string>
     <string name="money_rise_line">%1$s → %2$s per %3$s</string>

@@ -2,12 +2,13 @@ package com.ftapps.pathayam
 
 import com.ftapps.pathayam.data.AccountService
 import com.ftapps.pathayam.data.AppPrefs
-import com.ftapps.pathayam.data.BillDraft
+import com.ftapps.pathayam.data.BillDraftStore
 import com.ftapps.pathayam.data.HouseholdRepository
 import com.ftapps.pathayam.data.HouseholdStore
 import com.ftapps.pathayam.data.ProfileRepository
 import com.ftapps.pathayam.data.SessionManager
 import com.ftapps.pathayam.data.auth.AuthRepository
+import java.io.File
 import kotlinx.coroutines.flow.MutableStateFlow
 
 class AppContainer(val app: PathayamApp) {
@@ -20,5 +21,5 @@ class AppContainer(val app: PathayamApp) {
     val account = AccountService(auth, profiles, households, prefs)
     val pendingShareText = MutableStateFlow<String?>(null)
     val pendingRoute = MutableStateFlow<String?>(null)
-    val billDraft = MutableStateFlow<BillDraft?>(null)
+    val billDraft = BillDraftStore(File(app.noBackupFilesDir, "bill_draft.json"), app.appScope)
 }
