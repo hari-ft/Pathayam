@@ -11,7 +11,8 @@
     <string name="filter_recent">Recent</string>
     <string name="filter_low">Out of stock</string>
     <string name="filter_archived">Archived</string>
-    <string name="filter_category">Category</string>
+    <string name="filter_show">Show</string>
+    <string name="filter_category_label">Category</string>
     <string name="filter_all_categories">All categories</string>
     <string name="sort_title">Sort by</string>
     <string name="sort_name">Name</string>
@@ -82,7 +83,6 @@
     <string name="categories_add">Add category</string>
     <string name="categories_add_sub">Add subcategory</string>
     <string name="categories_delete_title">Delete %1$s?</string>
-    <string name="categories_delete_body">Its items move to Other.</string>
     <string name="categories_sub_delete_body">Its items keep the category but lose the subcategory.</string>
     <string name="categories_move_up">Move up</string>
     <string name="categories_move_down">Move down</string>
@@ -156,5 +156,34 @@
     <string name="history_change">%1$s: %2$s → %3$s</string>
     <string name="history_empty_value">—</string>
     <string name="history_removed_value">(removed)</string>
-    <string name="categories_sub_row">› %1$s</string>
+    <string name="categories_reorder">Reorder</string>
+    <string name="categories_reorder_done">Done</string>
+    <string name="categories_reorder_hint">Use the arrows to change the order. Other always stays last.</string>
+    <string name="categories_search">Search categories and subcategories</string>
+    <string name="categories_no_match">No category matches “%1$s”</string>
+    <string name="categories_view_items">View items</string>
+    <string name="categories_other_note">Items from deleted categories go here.</string>
+    <string name="categories_no_subs">No subcategories yet.</string>
+    <string name="categories_sub_chip">%1$s · %2$d</string>
+    <string name="categories_delete_empty">This category has no items.</string>
+    <plurals name="categories_delete_moves">
+        <item quantity="one">%d item moves to Other.</item>
+        <item quantity="other">%d items move to Other.</item>
+    </plurals>
+    <plurals name="categories_stat_categories">
+        <item quantity="one">Category</item>
+        <item quantity="other">Categories</item>
+    </plurals>
+    <plurals name="categories_stat_subcategories">
+        <item quantity="one">Subcategory</item>
+        <item quantity="other">Subcategories</item>
+    </plurals>
+    <plurals name="categories_stat_items">
+        <item quantity="one">%d item</item>
+        <item quantity="other">%d items</item>
+    </plurals>
+    <plurals name="categories_card_subs">
+        <item quantity="one">%d subcategory</item>
+        <item quantity="other">%d subcategories</item>
+    </plurals>
 </resources>

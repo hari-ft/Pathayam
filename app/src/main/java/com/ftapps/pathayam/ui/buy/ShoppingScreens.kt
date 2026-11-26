@@ -1,5 +1,7 @@
 package com.ftapps.pathayam.ui.buy
 
+import com.ftapps.pathayam.ui.main.BottomTabs
+import com.ftapps.pathayam.ui.main.LocalOpenDrawer
 import android.app.Activity
 import android.view.WindowManager
 import androidx.compose.foundation.clickable
@@ -85,11 +87,13 @@ fun ShoppingModeScreen(nav: NavHostController, session: SessionState.Ready) {
     val cartTotal = estimate(inCart)
     ScreenScaffold(
         title = stringResource(R.string.shopping_title),
-        onBack = { nav.popBackStack() },
+        onBack = null,
+        onMenu = LocalOpenDrawer.current,
         actions = { TextButton(onClick = { nav.navigateSingle(Routes.PACK) }) { Text(stringResource(R.string.shopping_pack_calc)) } },
         bottomBar = {
-            Surface(tonalElevation = 6.dp) {
-                Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column {
+                if (onList.isNotEmpty()) Surface(tonalElevation = 6.dp) {
+                Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text(stringResource(R.string.shopping_in_cart, inCart.size, onList.size), fontWeight = FontWeight.Bold)
                         Text(stringResource(R.string.shopping_running_total, Formats.money(cartTotal.total)), style = MaterialTheme.typography.bodyMedium)
@@ -97,6 +101,8 @@ fun ShoppingModeScreen(nav: NavHostController, session: SessionState.Ready) {
                     }
                     Button(onClick = { finish = true }, enabled = inCart.isNotEmpty()) { Text(stringResource(R.string.shopping_finish)) }
                 }
+                }
+                BottomTabs(nav)
             }
         },
     ) { padding ->

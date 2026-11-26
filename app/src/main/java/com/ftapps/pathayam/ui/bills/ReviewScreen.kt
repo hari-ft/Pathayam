@@ -1,5 +1,8 @@
 package com.ftapps.pathayam.ui.bills
 
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.background
+import com.ftapps.pathayam.domain.money.LinePrice
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -340,6 +343,30 @@ private fun ReviewContent(nav: NavHostController, session: SessionState.Ready, d
     }
 }
 
+@Composable
+private fun UnitPriceSummary(amount: Double, quantity: Double, unit: String, mrp: Double?) {
+    val unitPrice = LinePrice.unitPrice(amount, quantity) ?: return
+    val difference = LinePrice.mrpDifference(mrp, unitPrice)
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.secondaryContainer).padding(horizontal = 12.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            stringResource(R.string.line_unit_price, Formats.money(unitPrice), unit),
+            style = MaterialTheme.typography.bodyMedium,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSecondaryContainer,
+            modifier = Modifier.weight(1f),
+        )
+        when {
+            difference == null -> Unit
+            difference > 0 -> Text(stringResource(R.string.line_below_mrp, Formats.money(difference)), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+            difference < 0 -> Text(stringResource(R.string.line_above_mrp, Formats.money(-difference)), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.error)
+            else -> Text(stringResource(R.string.line_at_mrp), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSecondaryContainer)
+        }
+    }
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ReviewLine(
@@ -436,6 +463,7 @@ private fun ReviewLine(
                     modifier = Modifier.weight(1f),
                 )
             }
+            UnitPriceSummary(line.price, line.quantity, line.unit, line.mrp)
             when (problem) {
                 LineProblem.NO_ITEM -> Text(stringResource(R.string.review_problem_no_item), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                 LineProblem.UNIT_MISMATCH -> Text(stringResource(R.string.review_problem_unit, line.unit, item?.unit.orEmpty()), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)

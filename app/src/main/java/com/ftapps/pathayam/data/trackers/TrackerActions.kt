@@ -33,6 +33,7 @@ data class LoanForm(
     val withWhom: String,
     val lent: Boolean,
     val date: LocalDate,
+    val returnBy: LocalDate? = null,
 )
 
 class TrackerActions(context: Context, private val hid: String, private val actor: Actor) {
@@ -78,6 +79,7 @@ class TrackerActions(context: Context, private val hid: String, private val acto
             "withWhom" to form.withWhom.trim(),
             "lent" to form.lent,
             "date" to form.date.toString(),
+            "returnBy" to form.returnBy?.toString(),
         )
         if (id == null) data["returned"] = false
         write(ref, data, what, if (id == null) "add loan" else "update loan")

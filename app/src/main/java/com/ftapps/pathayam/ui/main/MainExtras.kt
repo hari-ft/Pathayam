@@ -23,14 +23,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.DateRange
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.List
-import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.ShoppingCart
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -118,25 +113,15 @@ fun MoreScreen(nav: NavHostController, session: SessionState.Ready) {
     val drawable: (Int) -> @Composable () -> Painter = { id -> { painterResource(id) } }
     val groups = listOf(
         R.string.tab_more to listOf(
+            MoreEntry(R.string.tab_items, Routes.ITEMS, drawable(R.drawable.ic_tab_items)),
+            MoreEntry(R.string.tab_bills, Routes.BILLS, drawable(R.drawable.ic_tab_bills)),
             MoreEntry(R.string.more_money, Routes.MONEY, drawable(R.drawable.ic_chart)),
             MoreEntry(R.string.more_trackers, Routes.TRACKERS, vector(Icons.Default.Build)),
             MoreEntry(R.string.more_templates, Routes.TEMPLATES, vector(Icons.Default.List)),
             MoreEntry(R.string.more_dishes, Routes.DISHES, vector(Icons.Default.DateRange)),
             MoreEntry(R.string.more_shops, Routes.SHOPS, vector(Icons.Default.ShoppingCart)),
             MoreEntry(R.string.more_categories, Routes.CATEGORIES, vector(Icons.Default.List)),
-            MoreEntry(R.string.more_pack, Routes.PACK, drawable(R.drawable.ic_wallet)),
             MoreEntry(R.string.more_csv, Routes.CSV, drawable(R.drawable.ic_upload)),
-            MoreEntry(R.string.more_bin, Routes.BIN, vector(Icons.Default.Delete)),
-        ),
-        R.string.household_title to listOf(
-            MoreEntry(R.string.more_household, Routes.HOUSEHOLD, vector(Icons.Default.Home)),
-            MoreEntry(R.string.more_activity, Routes.ACTIVITY, drawable(R.drawable.ic_history)),
-            MoreEntry(R.string.more_backup, Routes.BACKUP, drawable(R.drawable.ic_download), ownerOnly = true),
-        ),
-        R.string.more_settings to listOf(
-            MoreEntry(R.string.more_profile, Routes.PROFILE, vector(Icons.Default.AccountCircle)),
-            MoreEntry(R.string.more_settings, Routes.SETTINGS, vector(Icons.Default.Settings)),
-            MoreEntry(R.string.more_app_log, Routes.APP_LOG, vector(Icons.Default.Info)),
         ),
     )
     Scaffold(

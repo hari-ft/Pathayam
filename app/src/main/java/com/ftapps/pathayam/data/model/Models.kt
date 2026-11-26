@@ -430,6 +430,7 @@ data class Loan(
     val lent: Boolean,
     val date: LocalDate,
     val returned: Boolean,
+    val returnBy: LocalDate? = null,
 ) {
     companion object {
         fun from(doc: DocumentSnapshot): Loan = Loan(
@@ -439,6 +440,7 @@ data class Loan(
             lent = doc.bool("lent"),
             date = doc.str("date")?.let { runCatching { LocalDate.parse(it) }.getOrNull() } ?: LocalDate.now(),
             returned = doc.bool("returned"),
+            returnBy = doc.str("returnBy")?.let { runCatching { LocalDate.parse(it) }.getOrNull() },
         )
     }
 }

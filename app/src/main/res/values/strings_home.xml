@@ -19,4 +19,6 @@
     <string name="reminder_warranty">%1$s warranty ends %2$s</string>
     <string name="reminder_service">%1$s service due %2$s</string>
     <string name="reminder_loan">%1$s is still not returned</string>
+    <string name="reminder_loan_return">%1$s due back %2$s</string>
+    <string name="reminder_loan_return_overdue">%1$s overdue since %2$s</string>
 </resources>

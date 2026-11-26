@@ -158,4 +158,30 @@ class ReminderPlannerTest {
         assertEquals(DueStatus.Level.SOON, DueStatus.of(today, today.plusDays(7), soonDays = 7))
         assertEquals(DueStatus.Level.OK, DueStatus.of(today, today.plusDays(1), soonDays = 0))
     }
+
+    @Test
+    fun loanWithReturnDateRemindsDayBeforeOnTheDayThenWeeklyOverdue() {
+        val returnBy = today.plusDays(10)
+        fun at(daysBefore: Long) = ReminderPlanner.plan(
+            returnBy.minusDays(daysBefore),
+            emptyList(),
+            emptyList(),
+            listOf(LoanInfo("l1", "Ladder", "Ravi", true, today.minusDays(60), false, returnBy)),
+        )
+        assertEquals(emptyList<Reminder>(), at(2))
+        assertEquals("loanreturn:l1:$returnBy:soon", at(1).single().key)
+        assertEquals(ReminderKind.LOAN_RETURN_DUE, at(1).single().kind)
+        assertEquals("loanreturn:l1:$returnBy:due", at(0).single().key)
+        assertEquals(ReminderKind.LOAN_RETURN_OVERDUE, at(-1).single().kind)
+        assertEquals("loanreturn:l1:$returnBy:overdue:0", at(-1).single().key)
+        assertEquals("loanreturn:l1:$returnBy:overdue:0", at(-7).single().key)
+        assertEquals("loanreturn:l1:$returnBy:overdue:1", at(-8).single().key)
+    }
+
+    @Test
+    fun returnedLoanWithReturnDateHasNoReminder() {
+        val returnBy = today
+        val reminders = ReminderPlanner.plan(today, emptyList(), emptyList(), listOf(LoanInfo("l1", "Ladder", "Ravi", true, today.minusDays(60), true, returnBy)))
+        assertEquals(emptyList<Reminder>(), reminders)
+    }
 }

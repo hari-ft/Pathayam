@@ -1,5 +1,6 @@
 package com.ftapps.pathayam.ui.buy
 
+import com.ftapps.pathayam.ui.main.navigateTab
 import android.content.Context
 import android.content.Intent
 import androidx.compose.foundation.layout.Arrangement
@@ -136,7 +137,7 @@ fun BuyListScreen(nav: NavHostController, session: SessionState.Ready) {
         floatingActionButton = {
             if (onList.isNotEmpty()) {
                 ExtendedFloatingActionButton(
-                    onClick = { nav.navigateSingle(Routes.SHOPPING) },
+                    onClick = { nav.navigateTab(Routes.SHOPPING) },
                     icon = { Icon(painterResource(R.drawable.ic_cart), contentDescription = null) },
                     text = { Text(stringResource(R.string.buy_shopping_mode)) },
                 )

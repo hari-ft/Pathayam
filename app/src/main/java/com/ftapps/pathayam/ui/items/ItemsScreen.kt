@@ -1,7 +1,6 @@
 package com.ftapps.pathayam.ui.items
 
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -14,7 +13,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
@@ -26,7 +24,6 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FilledTonalIconButton
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -62,6 +59,7 @@ import com.ftapps.pathayam.R
 import com.ftapps.pathayam.data.SessionState
 import com.ftapps.pathayam.data.model.Category
 import com.ftapps.pathayam.data.model.Item
+import com.ftapps.pathayam.ui.common.DropdownField
 import com.ftapps.pathayam.ui.common.EmptyState
 import com.ftapps.pathayam.ui.common.appContainer
 import com.ftapps.pathayam.ui.main.BottomTabs
@@ -126,8 +124,14 @@ fun ItemsScreen(nav: NavHostController, session: SessionState.Ready) {
     var filter by rememberSaveable { mutableStateOf(ItemFilter.ALL) }
     var sort by rememberSaveable { mutableStateOf(ItemSort.NAME) }
     var categoryId by rememberSaveable { mutableStateOf<String?>(null) }
+    val pendingCategory by container.pendingItemCategory.collectAsStateWithLifecycle()
+    LaunchedEffect(pendingCategory) {
+        pendingCategory?.let {
+            categoryId = it
+            container.pendingItemCategory.value = null
+        }
+    }
     var sortMenu by remember { mutableStateOf(false) }
-    var categoryMenu by remember { mutableStateOf(false) }
     val shown = remember(items, query, filter, sort, categoryId, categories) { filterItems(items, query, filter, categoryId, sort, categories) }
     val categoryNames = remember(categories) { categories.associate { it.id to it.name } }
     val allItems by container.store.allItems.collectAsStateWithLifecycle()
@@ -149,7 +153,7 @@ fun ItemsScreen(nav: NavHostController, session: SessionState.Ready) {
 
     Scaffold(
         topBar = {
-            HouseholdTopBar(session, stringResource(R.string.items_title), onAddHousehold = { nav.navigateSingle(Routes.HOUSEHOLD_ADD) }) {
+            HouseholdTopBar(session, stringResource(R.string.items_title), onAddHousehold = { nav.navigateSingle(Routes.HOUSEHOLD_ADD) }, onBack = { nav.popBackStack() }) {
                 IconButton(onClick = { nav.navigateSingle(Routes.SEARCH) }) { Icon(Icons.Default.Search, contentDescription = stringResource(R.string.action_search)) }
                 IconButton(onClick = { nav.navigateSingle(Routes.BULK) }) { Icon(painterResource(R.drawable.ic_mic), contentDescription = stringResource(R.string.items_bulk)) }
                 IconButton(onClick = { sortMenu = true }) { Icon(painterResource(R.drawable.ic_sort), contentDescription = stringResource(R.string.sort_title)) }
@@ -185,25 +189,25 @@ fun ItemsScreen(nav: NavHostController, session: SessionState.Ready) {
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
             )
             Row(
-                Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp),
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                ItemFilter.entries.forEach { option ->
-                    FilterChip(selected = filter == option, onClick = { filter = option }, label = { Text(stringResource(option.label)) })
-                }
-                Column {
-                    FilterChip(
-                        selected = categoryId != null,
-                        onClick = { categoryMenu = true },
-                        label = { Text(categoryId?.let { categoryNames[it] } ?: stringResource(R.string.filter_category)) },
-                    )
-                    DropdownMenu(expanded = categoryMenu, onDismissRequest = { categoryMenu = false }) {
-                        DropdownMenuItem(text = { Text(stringResource(R.string.filter_all_categories)) }, onClick = { categoryId = null; categoryMenu = false })
-                        categories.forEach { category ->
-                            DropdownMenuItem(text = { Text(category.name) }, onClick = { categoryId = category.id; categoryMenu = false })
-                        }
-                    }
-                }
+                DropdownField(
+                    label = stringResource(R.string.filter_show),
+                    options = ItemFilter.entries,
+                    selected = filter,
+                    optionLabel = { option -> stringResource(option.label) },
+                    onSelect = { filter = it },
+                    modifier = Modifier.weight(1f),
+                )
+                DropdownField(
+                    label = stringResource(R.string.filter_category_label),
+                    options = listOf<String?>(null) + categories.map { it.id },
+                    selected = categoryId,
+                    optionLabel = { id -> id?.let { categoryNames[it] } ?: stringResource(R.string.filter_all_categories) },
+                    onSelect = { categoryId = it },
+                    modifier = Modifier.weight(1f),
+                )
             }
             if (shown.isEmpty()) {
                 EmptyState(

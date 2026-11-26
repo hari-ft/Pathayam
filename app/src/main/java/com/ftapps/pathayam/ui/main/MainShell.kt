@@ -5,7 +5,10 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.filled.Menu
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -60,12 +63,12 @@ object Tabs {
 
     val all = listOf(
         Tab(Routes.HOME, R.string.tab_home, R.drawable.ic_tab_home),
-        Tab(Routes.ITEMS, R.string.tab_items, R.drawable.ic_tab_items),
         Tab(Routes.BUY, R.string.tab_buy, R.drawable.ic_tab_buy),
-        Tab(Routes.BILLS, R.string.tab_bills, R.drawable.ic_tab_bills),
+        Tab(Routes.SHOPPING, R.string.tab_shopping, R.drawable.ic_cart),
         Tab(Routes.MORE, R.string.tab_more, R.drawable.ic_tab_more),
     )
     val routes = all.map { it.route }.toSet()
+    val underMore = setOf(Routes.ITEMS, Routes.BILLS)
 }
 
 @Composable
@@ -96,7 +99,9 @@ fun MainShell(session: SessionState.Ready) {
         delay(1_500)
         BuyListWidget.refreshAll(context.applicationContext)
     }
-    MainNavGraph(nav = nav, session = session)
+    AppDrawer(nav = nav, session = session) {
+        MainNavGraph(nav = nav, session = session)
+    }
 }
 
 private const val SHELL_PREFS = "shell_prefs"
@@ -177,7 +182,8 @@ fun NavHostController.popBackSafely(): Boolean {
 @Composable
 fun BottomTabs(nav: NavHostController) {
     val entry by nav.currentBackStackEntryAsState()
-    val current = entry?.destination?.route
+    val route = entry?.destination?.route
+    val current = if (route in Tabs.underMore) Routes.MORE else route
     NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainer) {
         Tabs.all.forEach { tab ->
             NavigationBarItem(
@@ -197,10 +203,22 @@ fun HouseholdTopBar(
     session: SessionState.Ready,
     subtitle: String,
     onAddHousehold: () -> Unit,
+    onBack: (() -> Unit)? = null,
     actions: @Composable RowScope.() -> Unit = {},
 ) {
     var menu by remember { mutableStateOf(false) }
+    val openDrawer = LocalOpenDrawer.current
     TopAppBar(
+        navigationIcon = {
+            when {
+                onBack != null -> IconButton(onClick = onBack) {
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.action_back))
+                }
+                openDrawer != null -> IconButton(onClick = openDrawer) {
+                    Icon(Icons.Default.Menu, contentDescription = stringResource(R.string.drawer_open))
+                }
+            }
+        },
         title = {
             Row(
                 verticalAlignment = Alignment.CenterVertically,

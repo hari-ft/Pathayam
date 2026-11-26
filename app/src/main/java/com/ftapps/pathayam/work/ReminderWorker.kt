@@ -117,7 +117,7 @@ class ReminderWorker(context: Context, params: WorkerParameters) : CoroutineWork
                 today,
                 refills.map { RefillInfo(it.id, it.name, it.lastRefill, it.gapDays) },
                 appliances.map { ApplianceInfo(it.id, it.name, it.warrantyEnd, it.nextService) },
-                loans.map { LoanInfo(it.id, it.what, it.withWhom, it.lent, it.date, it.returned) },
+                loans.map { LoanInfo(it.id, it.what, it.withWhom, it.lent, it.date, it.returned, it.returnBy) },
             )
             val already = prefs.notifiedKeys()
             val fresh: List<Reminder> = reminders.filter { it.key !in already }

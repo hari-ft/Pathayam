@@ -90,6 +90,7 @@ private sealed interface TrackerDialogState {
 private const val WARRANTY_SOON_DAYS = 30
 private const val SERVICE_SOON_DAYS = 3
 private const val LOAN_SOON_DAYS = 7
+private const val LOAN_RETURN_SOON_DAYS = 2
 
 fun refillTone(today: LocalDate, refill: Refill): TrackerTone =
     DueStatus.of(today, refill.nextRefill()).tone()
@@ -105,9 +106,11 @@ fun applianceWarrantyTone(today: LocalDate, appliance: Appliance): TrackerTone? 
 fun applianceServiceTone(today: LocalDate, appliance: Appliance): TrackerTone? =
     appliance.nextService?.let { DueStatus.of(today, it, SERVICE_SOON_DAYS).tone() }
 
-fun loanTone(today: LocalDate, loan: Loan): TrackerTone =
-    if (loan.returned) TrackerTone.NEUTRAL
-    else DueStatus.of(today, loan.date.plusDays(ReminderPlanner.LOAN_OPEN_DAYS), LOAN_SOON_DAYS).tone()
+fun loanTone(today: LocalDate, loan: Loan): TrackerTone = when {
+    loan.returned -> TrackerTone.NEUTRAL
+    loan.returnBy != null -> DueStatus.of(today, loan.returnBy, LOAN_RETURN_SOON_DAYS).tone()
+    else -> DueStatus.of(today, loan.date.plusDays(ReminderPlanner.LOAN_OPEN_DAYS), LOAN_SOON_DAYS).tone()
+}
 
 private fun applianceTone(today: LocalDate, appliance: Appliance): TrackerTone {
     val tones = listOfNotNull(applianceServiceTone(today, appliance), applianceWarrantyTone(today, appliance))
@@ -508,13 +511,18 @@ private fun LoanCard(loan: Loan, today: LocalDate, onToggleReturned: () -> Unit,
         icon = if (loan.returned) Icons.Default.CheckCircle else Icons.Default.Person,
         tone = tone,
         title = loan.what,
-        pill = if (loan.returned) stringResource(R.string.trackers_status_returned) else relativeDays(today, loan.date),
+        pill = when {
+            loan.returned -> stringResource(R.string.trackers_status_returned)
+            loan.returnBy != null -> relativeDays(today, loan.returnBy)
+            else -> relativeDays(today, loan.date)
+        },
         body = {
             DetailLine(
                 stringResource(if (loan.lent) R.string.loan_lent_to else R.string.loan_borrowed_from, loan.withWhom),
                 emphasis = true,
             )
             DetailLine(stringResource(R.string.loan_since, Formats.date(loan.date), relativeDays(today, loan.date)))
+            loan.returnBy?.let { DetailLine(stringResource(R.string.loan_return_by_line, Formats.date(it))) }
         },
         actions = {
             if (loan.returned) {

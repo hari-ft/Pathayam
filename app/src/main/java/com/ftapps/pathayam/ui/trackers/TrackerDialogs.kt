@@ -1,5 +1,6 @@
 package com.ftapps.pathayam.ui.trackers
 
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -160,10 +161,12 @@ fun LoanDialog(initial: Loan?, onSave: (LoanForm) -> Unit, onDismiss: () -> Unit
     var withWhom by rememberSaveable { mutableStateOf(initial?.withWhom.orEmpty()) }
     var lent by rememberSaveable { mutableStateOf(initial?.lent ?: true) }
     var day by rememberSaveable { mutableStateOf((initial?.date ?: LocalDate.now()).toEpochDay()) }
+    var returnDay by rememberSaveable { mutableStateOf(initial?.returnBy?.toEpochDay()) }
+    val returnBeforeDate = returnDay?.let { it < day } == true
     FormDialog(
         title = stringResource(if (initial == null) R.string.loan_dialog_new else R.string.loan_dialog_edit),
-        canSave = what.isNotBlank() && withWhom.isNotBlank(),
-        onSave = { onSave(LoanForm(what, withWhom, lent, LocalDate.ofEpochDay(day))) },
+        canSave = what.isNotBlank() && withWhom.isNotBlank() && !returnBeforeDate,
+        onSave = { onSave(LoanForm(what, withWhom, lent, LocalDate.ofEpochDay(day), returnDay?.let(LocalDate::ofEpochDay))) },
         onDismiss = onDismiss,
     ) {
         SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
@@ -184,5 +187,11 @@ fun LoanDialog(initial: Loan?, onSave: (LoanForm) -> Unit, onDismiss: () -> Unit
             modifier = Modifier.fillMaxWidth(),
         )
         DateField(stringResource(R.string.loan_date), LocalDate.ofEpochDay(day), { it?.let { date -> day = date.toEpochDay() } })
+        DateField(stringResource(R.string.loan_return_by), returnDay?.let(LocalDate::ofEpochDay), { returnDay = it?.toEpochDay() }, clearable = true)
+        Text(
+            stringResource(if (returnBeforeDate) R.string.loan_return_before_date else R.string.loan_return_by_note),
+            style = MaterialTheme.typography.bodySmall,
+            color = if (returnBeforeDate) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }

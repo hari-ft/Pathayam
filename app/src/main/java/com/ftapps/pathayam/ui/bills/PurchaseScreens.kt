@@ -1,5 +1,6 @@
 package com.ftapps.pathayam.ui.bills
 
+import com.ftapps.pathayam.domain.money.LinePrice
 import androidx.compose.foundation.background
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -164,7 +165,20 @@ fun PurchaseDetailScreen(nav: NavHostController, session: SessionState.Ready, id
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                    Text(Formats.money(line.price), fontWeight = FontWeight.SemiBold)
+                    Column(horizontalAlignment = Alignment.End) {
+                        Text(Formats.money(line.price), fontWeight = FontWeight.SemiBold)
+                        val unitPrice = LinePrice.unitPrice(line.price, line.quantity)
+                        if (unitPrice != null && LinePrice.differsFromQuantityOfOne(line.quantity)) {
+                            Text(
+                                stringResource(R.string.line_each, Formats.money(unitPrice), line.unit),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        LinePrice.mrpDifference(line.mrp, unitPrice)?.takeIf { it > 0 }?.let { saved ->
+                            Text(stringResource(R.string.line_below_mrp, Formats.money(saved)), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                        }
+                    }
                 }
             }
             item {

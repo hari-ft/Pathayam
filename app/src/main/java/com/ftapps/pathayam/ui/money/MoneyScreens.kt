@@ -1,5 +1,6 @@
 package com.ftapps.pathayam.ui.money
 
+import com.ftapps.pathayam.domain.money.LinePrice
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -334,6 +335,10 @@ fun PricesScreen(nav: NavHostController, session: SessionState.Ready, itemId: St
                     }
                     Column(horizontalAlignment = Alignment.End) {
                         Text(stringResource(R.string.prices_paid, Formats.money(record.price), Formats.quantity(record.quantity, record.unit)))
+                        val unitPrice = LinePrice.unitPrice(record.price, record.quantity)
+                        if (unitPrice != null && LinePrice.differsFromQuantityOfOne(record.quantity) && unitPrice != record.pricePerUnit) {
+                            Text(stringResource(R.string.line_each, Formats.money(unitPrice), record.unit), style = MaterialTheme.typography.bodySmall)
+                        }
                         record.pricePerUnit?.let { Text(stringResource(R.string.prices_per, Formats.money(it), basisLabel(record.basis)), style = MaterialTheme.typography.bodySmall) }
                         record.mrp?.let { Text(stringResource(R.string.mrp_value, Formats.money(it)),style = MaterialTheme.typography.bodySmall) }
                     }

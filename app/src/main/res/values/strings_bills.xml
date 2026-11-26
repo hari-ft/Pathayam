@@ -107,4 +107,9 @@
     <string name="bill_image_title">Bill photo</string>
     <string name="bill_image_page">Page %d</string>
     <string name="bill_image_missing">This bill photo is not available. It may not have synced yet, or it was removed.</string>
+    <string name="line_unit_price">Unit price %1$s per %2$s</string>
+    <string name="line_each">%1$s per %2$s</string>
+    <string name="line_below_mrp">%1$s below MRP each</string>
+    <string name="line_above_mrp">%1$s above MRP each</string>
+    <string name="line_at_mrp">Same as MRP</string>
 </resources>

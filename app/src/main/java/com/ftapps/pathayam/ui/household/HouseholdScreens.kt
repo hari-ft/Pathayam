@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -30,7 +29,6 @@ import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Star
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -73,11 +71,11 @@ import com.ftapps.pathayam.data.model.Household
 import com.ftapps.pathayam.data.model.Member
 import com.ftapps.pathayam.ui.auth.ErrorCard
 import com.ftapps.pathayam.ui.common.ConfirmDialog
+import com.ftapps.pathayam.ui.common.DropdownField
 import com.ftapps.pathayam.ui.common.ScreenScaffold
 import com.ftapps.pathayam.ui.common.SectionTitle
 import com.ftapps.pathayam.ui.common.TextInputDialog
 import com.ftapps.pathayam.ui.common.appViewModel
-import com.ftapps.pathayam.ui.settings.ChoiceRow
 import com.ftapps.pathayam.util.Formats
 import com.ftapps.pathayam.util.Qr
 
@@ -170,8 +168,6 @@ fun HouseholdScreen(onBack: () -> Unit, onOpenBackup: () -> Unit) {
     var ownerTarget by remember { mutableStateOf<Member?>(null) }
     var renaming by remember { mutableStateOf(false) }
     var budgetEdit by remember { mutableStateOf(false) }
-    var binEdit by remember { mutableStateOf(false) }
-    var billMonthsEdit by remember { mutableStateOf(false) }
     val qr = remember(s.household.inviteCode) { Qr.bitmap(Qr.payload(s.household.inviteCode)).asImageBitmap() }
 
     BackHandler(enabled = ui.busy) {}
@@ -233,16 +229,30 @@ fun HouseholdScreen(onBack: () -> Unit, onOpenBackup: () -> Unit) {
                 if (s.household.monthlyBudget > 0) Formats.money(s.household.monthlyBudget) else stringResource(R.string.household_budget_none),
                 s.isOwner,
             ) { budgetEdit = true }
-            SettingRow(
-                stringResource(R.string.household_bin_days),
-                pluralStringResource(R.plurals.log_retention_days, s.household.recycleBinDays, s.household.recycleBinDays),
-                s.isOwner,
-            ) { binEdit = true }
-            SettingRow(
-                stringResource(R.string.household_bill_months),
-                billMonthsLabel(s.household.billImageMonths),
-                s.isOwner,
-            ) { billMonthsEdit = true }
+            DropdownField(
+                label = stringResource(R.string.household_bin_days),
+                options = withCurrent(BIN_DAY_OPTIONS, s.household.recycleBinDays),
+                selected = s.household.recycleBinDays,
+                optionLabel = { days -> pluralStringResource(R.plurals.log_retention_days, days, days) },
+                onSelect = { days -> if (days != s.household.recycleBinDays) vm.setBinDays(days) },
+                enabled = s.isOwner,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+            )
+            DropdownField(
+                label = stringResource(R.string.household_bill_months),
+                options = withCurrent(Household.BILL_MONTH_OPTIONS, s.household.billImageMonths),
+                selected = s.household.billImageMonths,
+                optionLabel = { months -> billMonthsLabel(months) },
+                onSelect = { months -> if (months != s.household.billImageMonths) vm.setBillImageMonths(months) },
+                enabled = s.isOwner,
+                modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp),
+            )
+            Text(
+                stringResource(R.string.household_bill_months_body),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 8.dp),
+            )
             if (s.isOwner) {
                 ListItem(
                     headlineContent = { Text(stringResource(R.string.backup_title)) },
@@ -346,40 +356,12 @@ fun HouseholdScreen(onBack: () -> Unit, onOpenBackup: () -> Unit) {
             onDismiss = { budgetEdit = false },
         )
     }
-    if (billMonthsEdit) {
-        AlertDialog(
-            onDismissRequest = { billMonthsEdit = false },
-            title = { Text(stringResource(R.string.household_bill_months)) },
-            text = {
-                Column(Modifier.selectableGroup()) {
-                    Text(
-                        stringResource(R.string.household_bill_months_body),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Household.BILL_MONTH_OPTIONS.forEach { months ->
-                        ChoiceRow(
-                            label = billMonthsLabel(months),
-                            selected = s.household.billImageMonths == months,
-                            onSelect = { billMonthsEdit = false; vm.setBillImageMonths(months) },
-                        )
-                    }
-                }
-            },
-            confirmButton = { TextButton(onClick = { billMonthsEdit = false }) { Text(stringResource(R.string.action_cancel)) } },
-        )
-    }
-    if (binEdit) {
-        TextInputDialog(
-            title = stringResource(R.string.household_bin_days),
-            label = stringResource(R.string.household_bin_days),
-            initial = s.household.recycleBinDays.toString(),
-            keyboardType = KeyboardType.Number,
-            onConfirm = { value -> binEdit = false; value.toIntOrNull()?.takeIf { it in 1..365 }?.let(vm::setBinDays) },
-            onDismiss = { binEdit = false },
-        )
-    }
 }
+
+private val BIN_DAY_OPTIONS = listOf(7, 14, 30, 60, 90, 180, 365)
+
+private fun withCurrent(options: List<Int>, current: Int): List<Int> =
+    if (current in options) options else (options + current).sortedWith(compareBy<Int> { if (it == Household.BILL_MONTHS_FOREVER) Int.MAX_VALUE else it })
 
 @Composable
 private fun billMonthsLabel(months: Int): String =

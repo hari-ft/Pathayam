@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -34,13 +33,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.painter.Painter
-import androidx.compose.ui.graphics.vector.rememberVectorPainter
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavHostController
@@ -102,7 +96,7 @@ fun HomeScreen(nav: NavHostController, session: SessionState.Ready) {
             today,
             refills.map { RefillInfo(it.id, it.name, it.lastRefill, it.gapDays) },
             appliances.map { ApplianceInfo(it.id, it.name, it.warrantyEnd, it.nextService) },
-            loans.map { LoanInfo(it.id, it.what, it.withWhom, it.lent, it.date, it.returned) },
+            loans.map { LoanInfo(it.id, it.what, it.withWhom, it.lent, it.date, it.returned, it.returnBy) },
         )
     }
     Scaffold(
@@ -143,13 +137,6 @@ fun HomeScreen(nav: NavHostController, session: SessionState.Ready) {
             }
             item {
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    QuickAction(painterResource(R.drawable.ic_receipt), stringResource(R.string.home_scan_bill), MaterialTheme.colorScheme.primaryContainer, Modifier.weight(1f)) { nav.navigate(Routes.SCAN) { launchSingleTop = true } }
-                    QuickAction(rememberVectorPainter(Icons.Default.Add), stringResource(R.string.items_add), MaterialTheme.colorScheme.secondaryContainer, Modifier.weight(1f)) { nav.navigate(Routes.itemNew()) { launchSingleTop = true } }
-                    QuickAction(painterResource(R.drawable.ic_cart), stringResource(R.string.buy_shopping_mode), MaterialTheme.colorScheme.tertiaryContainer, Modifier.weight(1f)) { nav.navigate(Routes.SHOPPING) { launchSingleTop = true } }
-                }
-            }
-            item {
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     StatCard(stringResource(R.string.home_to_buy), onList.size.toString(), Modifier.weight(1f)) { nav.navigateTab(Routes.BUY) }
                     StatCard(stringResource(R.string.home_out_of_stock), outOfStock.toString(), Modifier.weight(1f)) { nav.navigateTab(Routes.ITEMS) }
                 }
@@ -177,6 +164,8 @@ fun HomeScreen(nav: NavHostController, session: SessionState.Ready) {
                                 ReminderKind.WARRANTY_ENDING -> stringResource(R.string.reminder_warranty, reminder.name, Formats.date(reminder.dueDate))
                                 ReminderKind.SERVICE_DUE -> stringResource(R.string.reminder_service, reminder.name, Formats.date(reminder.dueDate))
                                 ReminderKind.LOAN_OPEN -> stringResource(R.string.reminder_loan, reminder.name)
+                                ReminderKind.LOAN_RETURN_DUE -> stringResource(R.string.reminder_loan_return, reminder.name, Formats.date(reminder.dueDate))
+                                ReminderKind.LOAN_RETURN_OVERDUE -> stringResource(R.string.reminder_loan_return_overdue, reminder.name, Formats.date(reminder.dueDate))
                             }
                             Text(stringResource(R.string.home_bullet_line, label), style = MaterialTheme.typography.bodyMedium)
                         }
@@ -184,23 +173,6 @@ fun HomeScreen(nav: NavHostController, session: SessionState.Ready) {
                     }
                 }
             }
-        }
-    }
-}
-
-@Composable
-private fun QuickAction(icon: Painter, label: String, color: Color, modifier: Modifier, onClick: () -> Unit) {
-    Card(onClick = onClick, modifier = modifier, shape = RoundedCornerShape(22.dp), colors = CardDefaults.cardColors(containerColor = color)) {
-        Column(Modifier.fillMaxWidth().padding(vertical = 16.dp, horizontal = 8.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Icon(icon, contentDescription = null, modifier = Modifier.size(28.dp))
-            Text(
-                label,
-                style = MaterialTheme.typography.labelLarge,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                textAlign = TextAlign.Center,
-                minLines = 2,
-            )
         }
     }
 }

@@ -5,6 +5,8 @@
     <string name="tab_buy">Buy list</string>
     <string name="tab_bills">Bills</string>
     <string name="tab_more">More</string>
+    <string name="tab_shopping">Shopping</string>
+    <string name="drawer_open">Open menu</string>
     <string name="channel_reminders">Reminders</string>
     <string name="channel_budget">Budget warnings</string>
     <string name="channel_backup">Backups</string>

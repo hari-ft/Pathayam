@@ -1,5 +1,6 @@
 package com.ftapps.pathayam.ui.common
 
+import androidx.compose.material.icons.filled.Menu
 import android.graphics.Bitmap
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -95,6 +96,7 @@ fun appContainer(): AppContainer = (LocalContext.current.applicationContext as P
 fun ScreenScaffold(
     title: String,
     onBack: (() -> Unit)?,
+    onMenu: (() -> Unit)? = null,
     actions: @Composable RowScope.() -> Unit = {},
     floatingActionButton: @Composable () -> Unit = {},
     bottomBar: @Composable () -> Unit = {},
@@ -109,6 +111,10 @@ fun ScreenScaffold(
                     if (onBack != null) {
                         IconButton(onClick = onBack) {
                             Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.action_back))
+                        }
+                    } else if (onMenu != null) {
+                        IconButton(onClick = onMenu) {
+                            Icon(Icons.Default.Menu, contentDescription = stringResource(R.string.drawer_open))
                         }
                     }
                 },

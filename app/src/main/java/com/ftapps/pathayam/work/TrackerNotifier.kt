@@ -49,6 +49,10 @@ class TrackerNotifier(context: Context) {
                 val since = Formats.date(loanDate ?: reminder.dueDate.minusDays(ReminderPlanner.LOAN_OPEN_DAYS))
                 context.getString(R.string.notif_loan_title, reminder.name) to context.getString(R.string.notif_loan_body, since)
             }
+            ReminderKind.LOAN_RETURN_DUE ->
+                context.getString(R.string.notif_loan_return_title, reminder.name) to context.getString(R.string.notif_loan_return_body, due)
+            ReminderKind.LOAN_RETURN_OVERDUE ->
+                context.getString(R.string.notif_loan_return_overdue_title, reminder.name) to context.getString(R.string.notif_loan_return_overdue_body, due)
         }
         return post(
             id = reminder.key.hashCode(),

@@ -59,7 +59,7 @@ fun BillsTabScreen(nav: NavHostController, session: SessionState.Ready) {
             .collect { value = it }
     }
     Scaffold(
-        topBar = { HouseholdTopBar(session, stringResource(R.string.bills_title), onAddHousehold = { nav.navigate(Routes.HOUSEHOLD_ADD) { launchSingleTop = true } }) },
+        topBar = { HouseholdTopBar(session, stringResource(R.string.bills_title), onAddHousehold = { nav.navigate(Routes.HOUSEHOLD_ADD) { launchSingleTop = true } }, onBack = { nav.popBackStack() }) },
         bottomBar = { BottomTabs(nav) },
         floatingActionButton = {
             ExtendedFloatingActionButton(

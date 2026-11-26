@@ -22,9 +22,10 @@ data class LoanInfo(
     val lent: Boolean,
     val date: LocalDate,
     val returned: Boolean,
+    val returnBy: LocalDate? = null,
 )
 
-enum class ReminderKind { REFILL_DUE, REFILL_OVERDUE, WARRANTY_ENDING, SERVICE_DUE, LOAN_OPEN }
+enum class ReminderKind { REFILL_DUE, REFILL_OVERDUE, WARRANTY_ENDING, SERVICE_DUE, LOAN_OPEN, LOAN_RETURN_DUE, LOAN_RETURN_OVERDUE }
 
 data class Reminder(
     val key: String,
@@ -41,6 +42,7 @@ object ReminderPlanner {
     const val SERVICE_SOON_DAYS = 3L
     const val LOAN_OPEN_DAYS = 30L
     const val LOAN_REPEAT_DAYS = 7L
+    const val LOAN_RETURN_SOON_DAYS = 1L
 
     fun nextRefill(info: RefillInfo): LocalDate = info.lastRefill.plusDays(info.gapDays.toLong())
 
@@ -104,6 +106,11 @@ object ReminderPlanner {
         }
         for (loan in loans) {
             if (loan.returned) continue
+            val returnBy = loan.returnBy
+            if (returnBy != null) {
+                loanReturnReminder(loan, returnBy, today)?.let(reminders::add)
+                continue
+            }
             val age = ChronoUnit.DAYS.between(loan.date, today)
             if (age < LOAN_OPEN_DAYS) continue
             val week = (age - LOAN_OPEN_DAYS) / LOAN_REPEAT_DAYS
@@ -120,6 +127,17 @@ object ReminderPlanner {
             )
         }
         return reminders.sortedWith(compareBy<Reminder> { it.daysLeft }.thenBy { it.name }.thenBy { it.key })
+    }
+
+    private fun loanReturnReminder(loan: LoanInfo, returnBy: LocalDate, today: LocalDate): Reminder? {
+        val days = ChronoUnit.DAYS.between(today, returnBy)
+        val (kind, stage) = when {
+            days < 0 -> ReminderKind.LOAN_RETURN_OVERDUE to "overdue:${(-days - 1) / LOAN_REPEAT_DAYS}"
+            days == 0L -> ReminderKind.LOAN_RETURN_DUE to "due"
+            days <= LOAN_RETURN_SOON_DAYS -> ReminderKind.LOAN_RETURN_DUE to "soon"
+            else -> return null
+        }
+        return Reminder("loanreturn:${loan.id}:$returnBy:$stage", kind, loan.id, loan.what, returnBy, days)
     }
 
     fun delayUntilNextRun(now: LocalDateTime, hour: Int = 9): Duration {

@@ -97,4 +97,12 @@
     <string name="notif_budget_100_title">Monthly budget used up</string>
     <string name="notif_budget_body">Spent %1$s of %2$s this month</string>
     <string name="trackers_detail_joined">%1$s · %2$s</string>
+    <string name="loan_return_by">Return by (optional)</string>
+    <string name="loan_return_by_note">You get a reminder the day before and on the day.</string>
+    <string name="loan_return_before_date">The return date can\'t be before the date it was given.</string>
+    <string name="loan_return_by_line">Return by %1$s</string>
+    <string name="notif_loan_return_title">%1$s is due back</string>
+    <string name="notif_loan_return_body">Return date %1$s</string>
+    <string name="notif_loan_return_overdue_title">%1$s is overdue</string>
+    <string name="notif_loan_return_overdue_body">It was due back on %1$s</string>
 </resources>
