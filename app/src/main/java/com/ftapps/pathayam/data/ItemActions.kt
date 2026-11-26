@@ -4,6 +4,8 @@ import com.ftapps.pathayam.data.model.Category
 import com.ftapps.pathayam.data.model.FieldChange
 import com.ftapps.pathayam.data.model.Item
 import com.ftapps.pathayam.domain.text.NameKey
+import com.ftapps.pathayam.domain.units.QuantityWrite
+import com.ftapps.pathayam.domain.units.QuantityWrites
 import com.ftapps.pathayam.domain.units.UnitKey
 import com.ftapps.pathayam.domain.units.Units
 import com.ftapps.pathayam.log.AppLog
@@ -27,6 +29,8 @@ data class ItemForm(
     val favourite: Boolean = false,
     val onBuyList: Boolean = false,
     val neededQuantity: Double = 0.0,
+    val urgent: Boolean = false,
+    val archived: Boolean = false,
 ) {
     companion object {
         fun from(item: Item) = ItemForm(
@@ -85,10 +89,10 @@ class ItemActions(private val hid: String, private val actor: Actor) {
             "notes" to form.notes?.trim()?.ifBlank { null },
             "onBuyList" to form.onBuyList,
             "neededQuantity" to form.neededQuantity,
-            "urgent" to false,
+            "urgent" to (form.onBuyList && form.urgent),
             "usualShopId" to form.usualShopId,
             "favourite" to form.favourite,
-            "archived" to false,
+            "archived" to form.archived,
             "deletedAt" to null,
             "addedBy" to actor.uid,
             "addedByName" to actor.name,
@@ -98,6 +102,7 @@ class ItemActions(private val hid: String, private val actor: Actor) {
             "expiryDate" to null,
             "tags" to emptyList<String>(),
         )
+        if (thumb != null) data["thumbVersion"] = newThumbVersion()
         batch.set(ref, data)
         if (thumb != null) batch.set(Fs.thumbs(hid).document(ref.id), mapOf("data" to Blob.fromBytes(thumb), "updated" to FieldValue.serverTimestamp()))
         history(batch, ref.id, HISTORY_CREATED, listOf(FieldChange("quantity", null, "${Units.format(form.quantity)} ${form.unit}")))
@@ -126,7 +131,7 @@ class ItemActions(private val hid: String, private val actor: Actor) {
         if (old.name != form.name.trim()) data["nameKey"] = NameKey.of(form.name)
         track("categoryId", old.categoryId, form.categoryId)
         track("subcategoryId", old.subcategoryId, form.subcategoryId)
-        track("quantity", old.quantity, form.quantity, FieldValue.increment(form.quantity - old.quantity))
+        track("quantity", old.quantity, form.quantity, quantityValue(QuantityWrites.forTarget(old.storedQuantity, form.quantity)))
         track("unit", old.unit, form.unit)
         track("packSize", old.packSize, form.packSize)
         track("packUnit", old.packUnit, form.packUnit)
@@ -140,12 +145,14 @@ class ItemActions(private val hid: String, private val actor: Actor) {
                 batch.set(Fs.thumbs(hid).document(old.id), mapOf("data" to Blob.fromBytes(thumb), "updated" to FieldValue.serverTimestamp()))
                 data["hasThumbnail"] = true
                 data["thumbBytes"] = thumb.size
+                data["thumbVersion"] = newThumbVersion()
                 changes += FieldChange("photo", null, "new")
             }
             ThumbChange.REMOVE -> {
                 batch.delete(Fs.thumbs(hid).document(old.id))
                 data["hasThumbnail"] = false
                 data["thumbBytes"] = 0
+                data["thumbVersion"] = newThumbVersion()
                 changes += FieldChange("photo", "set", null)
             }
             ThumbChange.KEEP -> Unit
@@ -157,10 +164,18 @@ class ItemActions(private val hid: String, private val actor: Actor) {
         commit(batch, "update item")
     }
 
+    private fun quantityValue(write: QuantityWrite): Any = when (write) {
+        is QuantityWrite.Increment -> FieldValue.increment(write.delta)
+        is QuantityWrite.Assign -> write.value
+    }
+
+    private fun newThumbVersion(): Long = System.currentTimeMillis()
+
     fun changeQuantity(item: Item, delta: Double) {
         val after = (item.quantity + delta).coerceAtLeast(0.0)
+        val write = QuantityWrites.forDelta(item.storedQuantity, delta)
         val batch = Fs.db.batch()
-        batch.update(itemRef(item.id), mapOf("quantity" to FieldValue.increment(delta), "updated" to FieldValue.serverTimestamp()))
+        batch.update(itemRef(item.id), mapOf("quantity" to quantityValue(write), "updated" to FieldValue.serverTimestamp()))
         history(batch, item.id, HISTORY_QUANTITY, listOf(FieldChange("quantity", Units.format(item.quantity), Units.format(after))))
         commit(batch, "change quantity")
     }
@@ -264,6 +279,7 @@ class ItemActions(private val hid: String, private val actor: Actor) {
                 batch.set(Fs.thumbs(hid).document(target.id), mapOf("data" to Blob.fromBytes(thumb), "updated" to FieldValue.serverTimestamp()))
                 targetData["hasThumbnail"] = true
                 targetData["thumbBytes"] = thumb.size
+                targetData["thumbVersion"] = newThumbVersion()
             }
         }
         batch.update(itemRef(target.id), targetData)
@@ -297,8 +313,8 @@ class ItemActions(private val hid: String, private val actor: Actor) {
 
     fun setOnBuyList(item: Item, on: Boolean, needed: Double = item.neededQuantity) {
         val batch = Fs.db.batch()
-        val data = if (on) {
-            mapOf("onBuyList" to true, "neededQuantity" to if (needed > 0) needed else 1.0, "updated" to FieldValue.serverTimestamp())
+        val data: Map<String, Any?> = if (on) {
+            mapOf("onBuyList" to true, "neededQuantity" to if (needed > 0) needed else 1.0, "updated" to FieldValue.serverTimestamp()) + unarchiveFields(item)
         } else {
             mapOf(
                 "onBuyList" to false, "neededQuantity" to 0.0, "urgent" to false, "claimedBy" to null,
@@ -306,7 +322,7 @@ class ItemActions(private val hid: String, private val actor: Actor) {
             )
         }
         batch.update(itemRef(item.id), data)
-        history(batch, item.id, if (on) HISTORY_BUY_ADDED else HISTORY_BUY_REMOVED)
+        history(batch, item.id, if (on) HISTORY_BUY_ADDED else HISTORY_BUY_REMOVED, if (on) unarchiveChanges(item) else emptyList())
         ActivityLog.add(batch, hid, actor, if (on) ActivityLog.BUY_ADDED else ActivityLog.BUY_REMOVED, item.name)
         commit(batch, "buy list")
     }
@@ -348,13 +364,23 @@ class ItemActions(private val hid: String, private val actor: Actor) {
             chunk.forEach { (item, quantity) ->
                 val needed = if (item.onBuyList) item.neededQuantity + quantity else quantity
                 val neededValue: Any = if (item.onBuyList) FieldValue.increment(quantity) else quantity
-                batch.update(itemRef(item.id), mapOf("onBuyList" to true, "neededQuantity" to neededValue, "updated" to FieldValue.serverTimestamp()))
-                history(batch, item.id, HISTORY_BUY_ADDED, listOf(FieldChange("neededQuantity", Units.format(item.neededQuantity), Units.format(needed))))
+                batch.update(itemRef(item.id), mapOf("onBuyList" to true, "neededQuantity" to neededValue, "updated" to FieldValue.serverTimestamp()) + unarchiveFields(item))
+                history(
+                    batch,
+                    item.id,
+                    HISTORY_BUY_ADDED,
+                    listOf(FieldChange("neededQuantity", Units.format(item.neededQuantity), Units.format(needed))) + unarchiveChanges(item),
+                )
             }
             ActivityLog.add(batch, hid, actor, ActivityLog.BUY_ADDED, chunk.joinToString { it.first.name }.take(180))
             commit(batch, "add lines to buy list")
         }
     }
+
+    private fun unarchiveFields(item: Item): Map<String, Any?> = if (item.archived) mapOf("archived" to false) else emptyMap()
+
+    private fun unarchiveChanges(item: Item): List<FieldChange> =
+        if (item.archived) listOf(FieldChange("archived", show(true), show(false))) else emptyList()
 
     private fun show(value: Any): String = when (value) {
         is Double -> Units.format(value)

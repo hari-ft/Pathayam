@@ -71,37 +71,34 @@ class ListActions(private val hid: String, private val actor: Actor) {
         }
     }
 
-    private fun subMaps(subs: List<Subcategory>) = subs.map { mapOf("id" to it.id, "name" to it.name) }
+    private fun subMap(sub: Subcategory): Map<String, Any?> = mapOf("id" to sub.id, "name" to sub.name)
 
-    private fun changeSubcategories(categoryId: String, what: String, change: (List<Subcategory>) -> List<Subcategory>) {
-        val ref = Fs.categories(hid).document(categoryId)
-        Fs.db.runTransaction { transaction ->
-            val snapshot = transaction.get(ref)
-            if (snapshot.exists()) transaction.update(ref, "subcategories", subMaps(change(Category.from(snapshot).subcategories)))
-            Unit
-        }.addOnFailureListener { error ->
-            AppLog.e(TAG, "Write failed: $what", error)
-            WriteErrors.report(error)
-        }
-    }
-
-    fun addSubcategory(category: Category, name: String) {
+    fun addSubcategory(category: Category, name: String): String {
         val added = Subcategory("${category.id}_${UUID.randomUUID().toString().take(8)}", name.trim())
-        changeSubcategories(category.id, "add subcategory") { current -> current + added }
+        val batch = Fs.db.batch()
+        batch.update(Fs.categories(hid).document(category.id), "subcategories", FieldValue.arrayUnion(subMap(added)))
+        ActivityLog.add(batch, hid, actor, ActivityLog.CATEGORY_CHANGED, name)
+        commit(batch, "add subcategory")
+        return added.id
     }
 
     fun renameSubcategory(category: Category, sub: Subcategory, name: String) {
-        changeSubcategories(category.id, "rename subcategory") { current ->
-            current.map { if (it.id == sub.id) it.copy(name = name.trim()) else it }
-        }
+        val renamed = category.subcategories.map { if (it.id == sub.id) it.copy(name = name.trim()) else it }
+        val batch = Fs.db.batch()
+        batch.update(Fs.categories(hid).document(category.id), "subcategories", renamed.map(::subMap))
+        ActivityLog.add(batch, hid, actor, ActivityLog.CATEGORY_CHANGED, name)
+        commit(batch, "rename subcategory")
     }
 
     fun deleteSubcategory(category: Category, sub: Subcategory, items: List<Item>) {
-        changeSubcategories(category.id, "delete subcategory") { current -> current.filter { it.id != sub.id } }
+        val cached = category.subcategories.firstOrNull { it.id == sub.id } ?: sub
         val affected = items.filter { it.categoryId == category.id && it.subcategoryId == sub.id }
         moveItems(affected, "delete subcategory", {
             mapOf("subcategoryId" to null) to listOf(FieldChange("subcategoryId", sub.id, null))
-        }) { }
+        }) { batch ->
+            batch.update(Fs.categories(hid).document(category.id), "subcategories", FieldValue.arrayRemove(subMap(cached)))
+            ActivityLog.add(batch, hid, actor, ActivityLog.CATEGORY_CHANGED, sub.name)
+        }
     }
 
     fun addShop(name: String, aliases: List<String> = emptyList()): String {

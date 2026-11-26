@@ -40,11 +40,15 @@ import com.ftapps.pathayam.data.ThumbChange
 import com.ftapps.pathayam.data.commitInBackground
 import com.ftapps.pathayam.data.model.Category
 import com.ftapps.pathayam.data.model.Item
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.rememberSaveable
+import com.ftapps.pathayam.data.model.Subcategory
 import com.ftapps.pathayam.domain.csv.CsvError
-import com.ftapps.pathayam.domain.csv.CsvImportResult
+import com.ftapps.pathayam.domain.csv.CsvExisting
+import com.ftapps.pathayam.domain.csv.CsvImportPlan
+import com.ftapps.pathayam.domain.csv.CsvImportPlanner
 import com.ftapps.pathayam.domain.csv.ItemCsv
 import com.ftapps.pathayam.domain.csv.ItemCsvRow
-import com.ftapps.pathayam.domain.text.NameKey
 import com.ftapps.pathayam.domain.units.UnitKey
 import com.ftapps.pathayam.log.AppLog
 import com.ftapps.pathayam.ui.common.ScreenScaffold
@@ -63,6 +67,30 @@ fun csvErrorLabel(error: CsvError): Int = when (error) {
     CsvError.BAD_NUMBER -> R.string.csv_error_bad_number
     CsvError.UNKNOWN_UNIT -> R.string.csv_error_unknown_unit
     CsvError.BAD_BOOLEAN -> R.string.csv_error_bad_boolean
+    CsvError.UNIT_MISMATCH -> R.string.csv_error_unit_mismatch
+}
+
+private const val SAVED_TEXT_LIMIT = 200_000
+
+val CsvTextSaver: Saver<String?, String> = Saver(
+    save = { text -> text?.takeIf { it.length <= SAVED_TEXT_LIMIT } },
+    restore = { it },
+)
+
+object CsvColumn {
+    const val CATEGORY = "category"
+    const val SUBCATEGORY = "subcategory"
+    const val QUANTITY = "quantity"
+    const val PACK_SIZE = "pack_size"
+    const val PACK_UNIT = "pack_unit"
+    const val LOCATION = "location"
+    const val NOTES = "notes"
+    const val ON_BUY_LIST = "on_buy_list"
+    const val NEEDED = "needed_quantity"
+    const val URGENT = "urgent"
+    const val FAVOURITE = "favourite"
+    const val ARCHIVED = "archived"
+    const val USUAL_SHOP = "usual_shop"
 }
 
 @Composable
@@ -76,7 +104,12 @@ fun CsvScreen(nav: NavHostController, session: SessionState.Ready) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
-    var preview by remember { mutableStateOf<CsvImportResult?>(null) }
+    var previewText by rememberSaveable(stateSaver = CsvTextSaver) { mutableStateOf<String?>(null) }
+    var importing by remember { mutableStateOf(false) }
+    val preview = remember(previewText) { previewText?.let(ItemCsv::import) }
+    val plan = remember(preview, items) {
+        preview?.let { result -> CsvImportPlanner.plan(result.rows, items.map { CsvExisting(it.id, it.nameKey, it.unit, it.archived) }) }
+    }
 
     val exporter = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
@@ -117,33 +150,74 @@ fun CsvScreen(nav: NavHostController, session: SessionState.Ready) {
             val text = withContext(Dispatchers.IO) {
                 runCatching { context.contentResolver.openInputStream(uri)?.use { it.readBytes().toString(Charsets.UTF_8) } }.getOrNull()
             }
-            if (text == null) snackbar.showSnackbar(context.getString(R.string.csv_read_failed)) else preview = ItemCsv.import(text)
+            if (text == null) snackbar.showSnackbar(context.getString(R.string.csv_read_failed)) else previewText = text
         }
     }
 
-    fun runImport(result: CsvImportResult) {
-        val byKey = items.associateBy(Item::nameKey)
-        val categoryByName = categories.associateBy { it.name.lowercase() }.toMutableMap()
-        val shopByName = shops.associateBy { it.name.lowercase() }.mapValues { it.value.id }.toMutableMap()
-        fun categoryId(name: String?): String {
+    fun runImport(plan: CsvImportPlan) {
+        if (importing) return
+        importing = true
+        val byId = items.associateBy(Item::id)
+        val known = categories.associateBy { it.id }.toMutableMap()
+        val idByName = categories.associate { it.name.trim().lowercase() to it.id }.toMutableMap()
+        val shopByName = shops.associateBy { it.name.trim().lowercase() }.mapValues { it.value.id }.toMutableMap()
+        var addedCategories = 0
+        fun categoryIdFor(name: String?): String {
             if (name.isNullOrBlank()) return Category.OTHER_ID
-            categoryByName[name.lowercase()]?.let { return it.id }
-            val id = listActions.addCategory(name, categories.size + categoryByName.size)
-            categoryByName[name.lowercase()] = Category(id, name, 0, emptyList())
+            val wanted = name.trim().lowercase()
+            idByName[wanted]?.let { return it }
+            val id = listActions.addCategory(name, categories.size + addedCategories++)
+            known[id] = Category(id, name.trim(), 0, emptyList())
+            idByName[wanted] = id
+            return id
+        }
+        fun subcategoryIdFor(categoryId: String, name: String?): String? {
+            if (name.isNullOrBlank()) return null
+            val category = known[categoryId] ?: return null
+            category.subcategories.firstOrNull { it.name.trim().equals(name.trim(), ignoreCase = true) }?.let { return it.id }
+            val id = listActions.addSubcategory(category, name)
+            known[categoryId] = category.copy(subcategories = category.subcategories + Subcategory(id, name.trim()))
             return id
         }
         fun shopId(name: String?): String? {
             if (name.isNullOrBlank()) return null
-            return shopByName.getOrPut(name.lowercase()) { listActions.addShop(name) }
+            return shopByName.getOrPut(name.trim().lowercase()) { listActions.addShop(name) }
         }
-        val creates = mutableListOf<ItemForm>()
-        result.rows.forEach { row ->
-            val catId = categoryId(row.category)
-            val subId = categoryByName.values.firstOrNull { it.id == catId }?.subcategories?.firstOrNull { it.name.equals(row.subcategory, ignoreCase = true) }?.id
-            val form = ItemForm(
+        plan.updates.forEach { update ->
+            val existing = byId[update.existingId] ?: return@forEach
+            val row = update.row
+            val filled = row.filled
+            var form = ItemForm.from(existing)
+            if (CsvColumn.CATEGORY in filled) {
+                val categoryId = categoryIdFor(row.category)
+                form = form.copy(categoryId = categoryId, subcategoryId = form.subcategoryId.takeIf { categoryId == existing.categoryId })
+            }
+            if (CsvColumn.SUBCATEGORY in filled) form = form.copy(subcategoryId = subcategoryIdFor(form.categoryId, row.subcategory))
+            if (CsvColumn.QUANTITY in filled) form = form.copy(quantity = row.quantity)
+            if (CsvColumn.PACK_SIZE in filled) form = form.copy(packSize = row.packSize)
+            if (CsvColumn.PACK_UNIT in filled) form = form.copy(packUnit = row.packUnit?.key)
+            if (CsvColumn.LOCATION in filled) form = form.copy(location = row.location)
+            if (CsvColumn.NOTES in filled) form = form.copy(notes = row.notes)
+            if (CsvColumn.USUAL_SHOP in filled) form = form.copy(usualShopId = shopId(row.usualShop))
+            if (CsvColumn.FAVOURITE in filled) form = form.copy(favourite = row.favourite)
+            actions.update(existing, form, ThumbChange.KEEP, null)
+            val listChanged = CsvColumn.ON_BUY_LIST in filled && row.onBuyList != existing.onBuyList
+            val onList = if (CsvColumn.ON_BUY_LIST in filled) row.onBuyList else existing.onBuyList
+            if (listChanged) {
+                actions.setOnBuyList(existing, row.onBuyList, row.neededQuantity ?: 1.0)
+            } else if (onList && CsvColumn.NEEDED in filled && row.neededQuantity != null && row.neededQuantity != existing.neededQuantity) {
+                actions.setNeeded(existing, row.neededQuantity)
+            }
+            if (onList && CsvColumn.URGENT in filled && row.urgent != existing.urgent) actions.setUrgent(existing, row.urgent)
+            val archivedNow = existing.archived && !(listChanged && row.onBuyList)
+            if (CsvColumn.ARCHIVED in filled && row.archived != archivedNow) actions.setArchived(existing.copy(archived = archivedNow), row.archived)
+        }
+        val creates = plan.creates.map { row ->
+            val categoryId = categoryIdFor(row.category)
+            ItemForm(
                 name = row.name,
-                categoryId = catId,
-                subcategoryId = subId,
+                categoryId = categoryId,
+                subcategoryId = subcategoryIdFor(categoryId, row.subcategory),
                 quantity = row.quantity,
                 unit = row.unit.key,
                 packSize = row.packSize,
@@ -153,16 +227,10 @@ fun CsvScreen(nav: NavHostController, session: SessionState.Ready) {
                 usualShopId = shopId(row.usualShop),
                 favourite = row.favourite,
                 onBuyList = row.onBuyList,
-                neededQuantity = row.neededQuantity ?: if (row.onBuyList) 1.0 else 0.0,
+                neededQuantity = if (row.onBuyList) row.neededQuantity?.takeIf { it > 0 } ?: 1.0 else 0.0,
+                urgent = row.urgent,
+                archived = row.archived,
             )
-            val existing = byKey[NameKey.of(row.name)]
-            if (existing != null) {
-                actions.update(existing, form.copy(unit = existing.unit), ThumbChange.KEEP, null)
-                if (row.onBuyList != existing.onBuyList) actions.setOnBuyList(existing, row.onBuyList, form.neededQuantity)
-                if (row.archived != existing.archived) actions.setArchived(existing, row.archived)
-            } else {
-                creates += form
-            }
         }
         creates.chunked(120).forEach { chunk ->
             val batch = Fs.db.batch()
@@ -170,8 +238,9 @@ fun CsvScreen(nav: NavHostController, session: SessionState.Ready) {
             ActivityLog.add(batch, session.hid, session.actor, ActivityLog.CSV_IMPORTED, LocalDate.now().toString())
             batch.commitInBackground("Csv", "csv import")
         }
-        preview = null
-        scope.launch { snackbar.showSnackbar(context.getString(R.string.csv_imported, result.rows.size)) }
+        previewText = null
+        importing = false
+        scope.launch { snackbar.showSnackbar(context.getString(R.string.csv_imported, plan.size)) }
     }
 
     ScreenScaffold(title = stringResource(R.string.csv_title), onBack = { nav.popBackStack() }, snackbarHostState = snackbar) { padding ->
@@ -196,25 +265,32 @@ fun CsvScreen(nav: NavHostController, session: SessionState.Ready) {
                     }
                 }
             }
-            preview?.let { result ->
-                val keys = items.map { it.nameKey }.toSet()
-                item { Text(stringResource(R.string.csv_preview_title, result.rows.size), style = MaterialTheme.typography.titleMedium) }
-                if (result.errors.isNotEmpty()) {
-                    item { Text(stringResource(R.string.csv_errors, result.errors.size), color = MaterialTheme.colorScheme.error) }
-                    items(result.errors.take(20)) { error ->
+            if (preview != null && plan != null) {
+                val errors = (preview.errors + plan.errors).sortedBy { it.lineNumber }
+                val names = items.associate { it.id to it.name }
+                val shown = plan.updates.map { Triple(names[it.existingId] ?: it.row.name, it.row, true) } + plan.creates.map { Triple(it.name, it, false) }
+                item { Text(stringResource(R.string.csv_preview_title, plan.size), style = MaterialTheme.typography.titleMedium) }
+                if (errors.isNotEmpty()) {
+                    item { Text(stringResource(R.string.csv_errors, errors.size), color = MaterialTheme.colorScheme.error) }
+                    items(errors.take(20)) { error ->
                         Text(stringResource(R.string.csv_row_error, error.lineNumber, stringResource(csvErrorLabel(error.error))), style = MaterialTheme.typography.bodySmall)
                     }
                 }
-                items(result.rows.take(200)) { row ->
+                items(shown.take(200)) { (name, row, isUpdate) ->
+                    val parts = listOfNotNull(
+                        if (CsvColumn.QUANTITY in row.filled || !isUpdate) Formats.quantity(row.quantity, row.unit.key) else null,
+                        row.category,
+                        row.location,
+                    )
                     ListItem(
-                        headlineContent = { Text(row.name, fontWeight = FontWeight.SemiBold) },
-                        supportingContent = { Text(listOfNotNull(Formats.quantity(row.quantity, row.unit.key), row.category, row.location).joinToString(" · ")) },
-                        trailingContent = { Text(stringResource(if (NameKey.of(row.name) in keys) R.string.csv_preview_update else R.string.csv_preview_new)) },
+                        headlineContent = { Text(name, fontWeight = FontWeight.SemiBold) },
+                        supportingContent = if (parts.isEmpty()) null else { { Text(parts.joinToString(" · ")) } },
+                        trailingContent = { Text(stringResource(if (isUpdate) R.string.csv_preview_update else R.string.csv_preview_new)) },
                     )
                 }
                 item {
-                    Button(onClick = { runImport(result) }, enabled = result.rows.isNotEmpty(), modifier = Modifier.fillMaxWidth()) {
-                        Text(stringResource(R.string.csv_do_import, result.rows.size))
+                    Button(onClick = { runImport(plan) }, enabled = plan.size > 0 && !importing, modifier = Modifier.fillMaxWidth()) {
+                        Text(stringResource(R.string.csv_do_import, plan.size))
                     }
                 }
             }

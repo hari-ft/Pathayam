@@ -73,13 +73,13 @@ class ItemCsvTest {
         val rows = listOf(fullRow, minimalRow, fullRow.copy(name = "അരി", unit = UnitKey.DOZEN, quantity = 0.333))
         val result = ItemCsv.import(ItemCsv.export(rows))
         assertTrue(result.errors.isEmpty())
-        assertEquals(rows, result.rows)
+        assertEquals(rows, result.rows.map { it.copy(lineNumber = 0, filled = emptySet()) })
     }
 
     @Test
     fun everyUnitRoundTrips() {
         val rows = UnitKey.entries.map { minimalRow.copy(name = it.key, unit = it, packUnit = it, packSize = 1.0) }
-        assertEquals(rows, ItemCsv.import(ItemCsv.export(rows)).rows)
+        assertEquals(rows, ItemCsv.import(ItemCsv.export(rows)).rows.map { it.copy(lineNumber = 0, filled = emptySet()) })
     }
 
     @Test

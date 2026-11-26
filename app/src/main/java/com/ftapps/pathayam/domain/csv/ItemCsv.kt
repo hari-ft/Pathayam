@@ -21,13 +21,15 @@ data class ItemCsvRow(
     val archived: Boolean,
     val usualShop: String?,
     val lastPrice: Double?,
+    val lineNumber: Int = 0,
+    val filled: Set<String> = emptySet(),
 )
 
 data class CsvImportResult(val rows: List<ItemCsvRow>, val errors: List<CsvRowError>)
 
 data class CsvRowError(val lineNumber: Int, val error: CsvError)
 
-enum class CsvError { MISSING_HEADER, MISSING_NAME, BAD_NUMBER, UNKNOWN_UNIT, BAD_BOOLEAN }
+enum class CsvError { MISSING_HEADER, MISSING_NAME, BAD_NUMBER, UNKNOWN_UNIT, BAD_BOOLEAN, UNIT_MISMATCH }
 
 object ItemCsv {
 
@@ -93,7 +95,7 @@ object ItemCsv {
             if (record.all { it.isBlank() }) return@forEachIndexed
             val lineNumber = offset + 2
             try {
-                rows.add(readRow(RecordReader(record, columns)))
+                rows.add(readRow(RecordReader(record, columns), lineNumber))
             } catch (failure: RowFailure) {
                 errors.add(CsvRowError(lineNumber, failure.error))
             }
@@ -101,7 +103,7 @@ object ItemCsv {
         return CsvImportResult(rows, errors)
     }
 
-    private fun readRow(reader: RecordReader): ItemCsvRow {
+    private fun readRow(reader: RecordReader, lineNumber: Int): ItemCsvRow {
         val name = reader.text("name") ?: throw RowFailure(CsvError.MISSING_NAME)
         return ItemCsvRow(
             name = name,
@@ -120,6 +122,8 @@ object ItemCsv {
             archived = reader.flag("archived"),
             usualShop = reader.text("usual_shop"),
             lastPrice = reader.number("last_price"),
+            lineNumber = lineNumber,
+            filled = HEADER.filter { reader.text(it) != null }.toSet(),
         )
     }
 

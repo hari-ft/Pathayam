@@ -4,6 +4,11 @@ import android.content.Context
 import android.content.Intent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.text.style.TextOverflow
+import com.ftapps.pathayam.ui.common.ConfirmDialog
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -59,6 +64,7 @@ import com.ftapps.pathayam.ui.common.TextInputDialog
 import com.ftapps.pathayam.ui.common.appContainer
 import com.ftapps.pathayam.ui.items.DropdownField
 import com.ftapps.pathayam.ui.items.ItemThumb
+import com.ftapps.pathayam.ui.items.navigateSingle
 import com.ftapps.pathayam.ui.items.rememberItemActions
 import com.ftapps.pathayam.ui.main.BottomTabs
 import com.ftapps.pathayam.ui.main.HouseholdTopBar
@@ -98,6 +104,7 @@ fun shareBuyList(context: Context, householdName: String, groups: List<ShopGroup
     context.startActivity(target)
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun BuyListScreen(nav: NavHostController, session: SessionState.Ready) {
     val container = appContainer()
@@ -108,6 +115,7 @@ fun BuyListScreen(nav: NavHostController, session: SessionState.Ready) {
     var query by rememberSaveable { mutableStateOf("") }
     var neededFor by remember { mutableStateOf<Item?>(null) }
     var shopFor by remember { mutableStateOf<Item?>(null) }
+    var takeOverFor by remember { mutableStateOf<Item?>(null) }
     val onList = remember(items) { items.filter { it.onBuyList && !it.archived } }
     val groups = remember(onList, shops) { groupByShop(onList, shops) }
     val total = remember(onList) { estimate(onList) }
@@ -118,7 +126,7 @@ fun BuyListScreen(nav: NavHostController, session: SessionState.Ready) {
 
     Scaffold(
         topBar = {
-            HouseholdTopBar(session, stringResource(R.string.buy_title), onAddHousehold = { nav.navigate(Routes.HOUSEHOLD_ADD) }) {
+            HouseholdTopBar(session, stringResource(R.string.buy_title), onAddHousehold = { nav.navigateSingle(Routes.HOUSEHOLD_ADD) }) {
                 IconButton(onClick = { shareBuyList(context, session.household.name, groups) }, enabled = onList.isNotEmpty()) {
                     Icon(Icons.Default.Share, contentDescription = stringResource(R.string.buy_share))
                 }
@@ -128,7 +136,7 @@ fun BuyListScreen(nav: NavHostController, session: SessionState.Ready) {
         floatingActionButton = {
             if (onList.isNotEmpty()) {
                 ExtendedFloatingActionButton(
-                    onClick = { nav.navigate(Routes.SHOPPING) },
+                    onClick = { nav.navigateSingle(Routes.SHOPPING) },
                     icon = { Icon(painterResource(R.drawable.ic_cart), contentDescription = null) },
                     text = { Text(stringResource(R.string.buy_shopping_mode)) },
                 )
@@ -160,17 +168,17 @@ fun BuyListScreen(nav: NavHostController, session: SessionState.Ready) {
             if (query.isNotBlank()) {
                 item {
                     AssistChip(
-                        onClick = { nav.navigate(Routes.itemNew(query.trim(), buy = true)); query = "" },
+                        onClick = { nav.navigateSingle(Routes.itemNew(query.trim(), buy = true)); query = "" },
                         label = { Text(stringResource(R.string.buy_create_new, query.trim())) },
                         leadingIcon = { Icon(Icons.Default.Add, contentDescription = null) },
                     )
                 }
             }
             item {
-                Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    AssistChip(onClick = { nav.navigate(Routes.TEMPLATES) }, label = { Text(stringResource(R.string.buy_templates)) })
-                    AssistChip(onClick = { nav.navigate(Routes.DISHES) }, label = { Text(stringResource(R.string.buy_dishes)) })
-                    AssistChip(onClick = { nav.navigate(Routes.SHOPS) }, label = { Text(stringResource(R.string.shops_title)) })
+                FlowRow(Modifier.fillMaxWidth().padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    AssistChip(onClick = { nav.navigateSingle(Routes.TEMPLATES) }, label = { Text(stringResource(R.string.buy_templates)) })
+                    AssistChip(onClick = { nav.navigateSingle(Routes.DISHES) }, label = { Text(stringResource(R.string.buy_dishes)) })
+                    AssistChip(onClick = { nav.navigateSingle(Routes.SHOPS) }, label = { Text(stringResource(R.string.shops_title)) })
                 }
             }
             if (onList.isEmpty()) {
@@ -198,8 +206,14 @@ fun BuyListScreen(nav: NavHostController, session: SessionState.Ready) {
                         hid = session.hid,
                         item = item,
                         myUid = session.profile.uid,
-                        onOpen = { nav.navigate(Routes.item(item.id)) },
-                        onClaim = { actions.claim(item, item.claimedBy != session.profile.uid) },
+                        onOpen = { nav.navigateSingle(Routes.item(item.id)) },
+                        onClaim = {
+                            when (item.claimedBy) {
+                                session.profile.uid -> actions.claim(item, false)
+                                null -> actions.claim(item, true)
+                                else -> takeOverFor = item
+                            }
+                        },
                         onUrgent = { actions.setUrgent(item, !item.urgent) },
                         onNeeded = { neededFor = item },
                         onShop = { shopFor = item },
@@ -212,11 +226,21 @@ fun BuyListScreen(nav: NavHostController, session: SessionState.Ready) {
     neededFor?.let { item ->
         TextInputDialog(
             title = stringResource(R.string.buy_set_needed),
-            label = "${stringResource(R.string.item_quantity)} (${item.unit})",
+            label = stringResource(R.string.buy_quantity_in_unit, item.unit),
             initial = Formats.plain(item.neededQuantity),
             keyboardType = KeyboardType.Decimal,
             onConfirm = { value -> neededFor = null; value.replace(',', '.').toDoubleOrNull()?.let { actions.setNeeded(item, it) } },
             onDismiss = { neededFor = null },
+        )
+    }
+    takeOverFor?.let { item ->
+        val claimer = item.claimedByName?.takeIf { it.isNotBlank() } ?: stringResource(R.string.former_member)
+        ConfirmDialog(
+            title = stringResource(R.string.buy_take_over_title),
+            message = stringResource(R.string.buy_take_over_body, claimer, item.name),
+            confirmLabel = stringResource(R.string.buy_take_over),
+            onConfirm = { takeOverFor = null; actions.claim(item, true) },
+            onDismiss = { takeOverFor = null },
         )
     }
     shopFor?.let { item ->
@@ -279,7 +303,21 @@ private fun BuyRow(
                     }
                 }
             }
-            AssistChip(onClick = onClaim, label = { Text(stringResource(if (item.claimedBy == myUid) R.string.buy_unclaim else R.string.buy_claim)) })
+            AssistChip(
+                onClick = onClaim,
+                label = {
+                    Text(
+                        when (item.claimedBy) {
+                            null -> stringResource(R.string.buy_claim)
+                            myUid -> stringResource(R.string.buy_unclaim)
+                            else -> stringResource(R.string.buy_claimed_chip, item.claimedByName?.takeIf { it.isNotBlank() } ?: stringResource(R.string.former_member))
+                        },
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                },
+                modifier = Modifier.widthIn(max = 140.dp),
+            )
             IconButton(onClick = { menu = true }) { Icon(Icons.Default.MoreVert, contentDescription = stringResource(R.string.action_more)) }
             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                 DropdownMenuItem(text = { Text(stringResource(R.string.buy_set_needed)) }, onClick = { menu = false; onNeeded() })

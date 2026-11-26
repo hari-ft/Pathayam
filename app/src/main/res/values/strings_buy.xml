@@ -62,4 +62,10 @@
     <string name="dishes_meal_done">%1$d ingredients added to the buy list</string>
     <string name="dishes_meal_none">You have everything for these dishes.</string>
     <string name="dish_template_new">New</string>
+    <string name="list_delete_body">This list will be removed. The items in it stay as they are.</string>
+    <string name="buy_claimed_chip">Taken by %1$s</string>
+    <string name="buy_take_over_title">Take over this item?</string>
+    <string name="buy_take_over_body">%1$s said they will get %2$s. Do you want to get it instead?</string>
+    <string name="buy_take_over">Take over</string>
+    <string name="buy_quantity_in_unit">Quantity (%1$s)</string>
 </resources>

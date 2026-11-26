@@ -154,4 +154,10 @@
     <string name="act_csv_imported">imported items from CSV</string>
     <string name="act_backup_restored">restored a backup</string>
     <string name="act_other">%1$s</string>
+    <string name="item_delete_confirm">Move %1$s to the recycle bin? You can restore it from there.</string>
+    <string name="item_pack_of">× %1$s %2$s</string>
+    <string name="history_change">%1$s: %2$s → %3$s</string>
+    <string name="history_empty_value">—</string>
+    <string name="history_removed_value">(removed)</string>
+    <string name="categories_sub_row">› %1$s</string>
 </resources>

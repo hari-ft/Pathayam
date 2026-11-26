@@ -4,6 +4,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
@@ -50,6 +51,9 @@ import com.ftapps.pathayam.data.ThumbChange
 import com.ftapps.pathayam.data.model.Category
 import com.ftapps.pathayam.domain.text.NameKey
 import com.ftapps.pathayam.domain.units.Units
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Delete
+import com.ftapps.pathayam.ui.common.EmptyState
 import com.ftapps.pathayam.ui.common.ScreenScaffold
 import com.ftapps.pathayam.ui.common.ThumbImage
 import com.ftapps.pathayam.ui.common.appContainer
@@ -63,10 +67,12 @@ import com.ftapps.pathayam.util.Formats
 fun ItemEditScreen(nav: NavHostController, session: SessionState.Ready, itemId: String?, initialName: String?, addToList: Boolean) {
     val container = appContainer()
     val items by container.store.items.collectAsStateWithLifecycle()
+    val allItems by container.store.allItems.collectAsStateWithLifecycle()
     val categories by container.store.categories.collectAsStateWithLifecycle()
     val shops by container.store.shops.collectAsStateWithLifecycle()
     val actions = rememberItemActions(session)
     val existing = itemId?.let { id -> items.firstOrNull { it.id == id } }
+    var saving by remember { mutableStateOf(false) }
     var form by rememberSaveable(itemId, stateSaver = ItemFormSaver) {
         mutableStateOf(ItemForm(name = initialName.orEmpty(), onBuyList = addToList, neededQuantity = if (addToList) 1.0 else 0.0))
     }
@@ -74,6 +80,7 @@ fun ItemEditScreen(nav: NavHostController, session: SessionState.Ready, itemId: 
     var packText by rememberSaveable(itemId) { mutableStateOf("") }
     var initialized by rememberSaveable(itemId) { mutableStateOf(itemId == null) }
     var opened by remember(itemId) { mutableStateOf<Item?>(null) }
+    val missing = itemId != null && existing == null && (opened != null || initialized || allItems.isNotEmpty())
     LaunchedEffect(existing) {
         if (existing != null && opened == null) opened = existing
         if (!initialized && existing != null) {
@@ -89,7 +96,7 @@ fun ItemEditScreen(nav: NavHostController, session: SessionState.Ready, itemId: 
     var duplicatePrompt by remember { mutableStateOf(false) }
     var scanLabel by remember { mutableStateOf(false) }
     val existingThumb by produceState<ByteArray?>(null, existing?.id) {
-        value = existing?.takeIf { it.hasThumbnail }?.let { ThumbCache.load(session.hid, it.id, it.updated?.toEpochMilli() ?: 0L) }
+        value = existing?.takeIf { it.hasThumbnail }?.let { ThumbCache.load(session.hid, it.id, it.thumbVersion) }
     }
     val picker = rememberPhotoPicker { bytes ->
         if (bytes != null) {
@@ -108,7 +115,7 @@ fun ItemEditScreen(nav: NavHostController, session: SessionState.Ready, itemId: 
     }
     val category = categories.firstOrNull { it.id == form.categoryId }
     val quantity = quantityText.replace(',', '.').toDoubleOrNull()
-    val canSave = form.name.isNotBlank() && quantity != null && quantity >= 0
+    val canSave = form.name.isNotBlank() && quantity != null && quantity >= 0 && !saving && (itemId == null || existing != null)
 
     fun save(force: Boolean) {
         if (!canSave) return
@@ -116,11 +123,12 @@ fun ItemEditScreen(nav: NavHostController, session: SessionState.Ready, itemId: 
             duplicatePrompt = true
             return
         }
+        saving = true
         val final = form.copy(quantity = quantity ?: 0.0, packSize = packText.replace(',', '.').toDoubleOrNull()?.takeIf { it > 0 })
         if (existing == null) {
             val id = actions.add(final, thumb)
             nav.popBackStack()
-            nav.navigate(Routes.item(id))
+            nav.navigateSingle(Routes.item(id))
         } else {
             actions.update(opened ?: existing, final, thumbChange, thumb)
             nav.popBackStack()
@@ -128,12 +136,16 @@ fun ItemEditScreen(nav: NavHostController, session: SessionState.Ready, itemId: 
     }
 
     ScreenScaffold(
-        title = stringResource(if (existing == null) R.string.item_new_title else R.string.item_edit_title),
+        title = stringResource(if (itemId == null) R.string.item_new_title else R.string.item_edit_title),
         onBack = { nav.popBackStack() },
         actions = { TextButton(onClick = { save(false) }, enabled = canSave) { Text(stringResource(R.string.action_save)) } },
     ) { padding ->
+        if (missing) {
+            EmptyState(Icons.Default.Delete, stringResource(R.string.item_not_found), modifier = Modifier.padding(padding))
+            return@ScreenScaffold
+        }
         Column(
-            Modifier.padding(padding).fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(20.dp),
+            Modifier.padding(padding).consumeWindowInsets(padding).fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -264,7 +276,7 @@ fun ItemEditScreen(nav: NavHostController, session: SessionState.Ready, itemId: 
                 TextButton(onClick = {
                     duplicatePrompt = false
                     nav.popBackStack()
-                    nav.navigate(Routes.itemEdit(duplicate.id))
+                    nav.navigateSingle(Routes.itemEdit(duplicate.id))
                 }) { Text(stringResource(R.string.item_duplicate_open)) }
             },
             dismissButton = {

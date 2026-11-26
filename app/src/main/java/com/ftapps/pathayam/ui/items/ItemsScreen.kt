@@ -41,6 +41,7 @@ import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -68,6 +69,7 @@ import com.ftapps.pathayam.ui.main.HouseholdTopBar
 import com.ftapps.pathayam.ui.main.Routes
 import com.ftapps.pathayam.ui.main.SyncBanner
 import com.ftapps.pathayam.util.Formats
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 
 enum class ItemFilter(val label: Int) {
@@ -128,12 +130,28 @@ fun ItemsScreen(nav: NavHostController, session: SessionState.Ready) {
     var categoryMenu by remember { mutableStateOf(false) }
     val shown = remember(items, query, filter, sort, categoryId, categories) { filterItems(items, query, filter, categoryId, sort, categories) }
     val categoryNames = remember(categories) { categories.associate { it.id to it.name } }
+    val allItems by container.store.allItems.collectAsStateWithLifecycle()
+    val entryHandle = remember(nav) { runCatching { nav.getBackStackEntry(Routes.ITEMS).savedStateHandle }.getOrNull() }
+    val deletedFlow = remember(entryHandle) { entryHandle?.getStateFlow<String?>(DELETED_ITEM_ID, null) ?: MutableStateFlow<String?>(null) }
+    val deletedId by deletedFlow.collectAsStateWithLifecycle()
+    LaunchedEffect(deletedId) {
+        val id = deletedId ?: return@LaunchedEffect
+        val name = entryHandle?.get<String>(DELETED_ITEM_NAME).orEmpty()
+        entryHandle?.remove<String>(DELETED_ITEM_ID)
+        entryHandle?.remove<String>(DELETED_ITEM_NAME)
+        val result = snackbar.showSnackbar(
+            context.getString(R.string.item_deleted, name),
+            actionLabel = context.getString(R.string.action_undo),
+            duration = SnackbarDuration.Long,
+        )
+        if (result == SnackbarResult.ActionPerformed) allItems.firstOrNull { it.id == id }?.let(actions::restore)
+    }
 
     Scaffold(
         topBar = {
-            HouseholdTopBar(session, stringResource(R.string.items_title), onAddHousehold = { nav.navigate(Routes.HOUSEHOLD_ADD) }) {
-                IconButton(onClick = { nav.navigate(Routes.SEARCH) }) { Icon(Icons.Default.Search, contentDescription = stringResource(R.string.action_search)) }
-                IconButton(onClick = { nav.navigate(Routes.BULK) }) { Icon(painterResource(R.drawable.ic_mic), contentDescription = stringResource(R.string.items_bulk)) }
+            HouseholdTopBar(session, stringResource(R.string.items_title), onAddHousehold = { nav.navigateSingle(Routes.HOUSEHOLD_ADD) }) {
+                IconButton(onClick = { nav.navigateSingle(Routes.SEARCH) }) { Icon(Icons.Default.Search, contentDescription = stringResource(R.string.action_search)) }
+                IconButton(onClick = { nav.navigateSingle(Routes.BULK) }) { Icon(painterResource(R.drawable.ic_mic), contentDescription = stringResource(R.string.items_bulk)) }
                 IconButton(onClick = { sortMenu = true }) { Icon(painterResource(R.drawable.ic_sort), contentDescription = stringResource(R.string.sort_title)) }
                 DropdownMenu(expanded = sortMenu, onDismissRequest = { sortMenu = false }) {
                     ItemSort.entries.forEach { option ->
@@ -148,7 +166,7 @@ fun ItemsScreen(nav: NavHostController, session: SessionState.Ready) {
         bottomBar = { BottomTabs(nav) },
         floatingActionButton = {
             ExtendedFloatingActionButton(
-                onClick = { nav.navigate(Routes.itemNew(query.takeIf { shown.isEmpty() })) },
+                onClick = { nav.navigateSingle(Routes.itemNew(query.takeIf { shown.isEmpty() })) },
                 icon = { Icon(Icons.Default.Add, contentDescription = null) },
                 text = { Text(stringResource(R.string.items_add)) },
             )
@@ -211,7 +229,7 @@ fun ItemsScreen(nav: NavHostController, session: SessionState.Ready) {
                             hid = session.hid,
                             item = item,
                             categoryName = categoryNames[item.categoryId],
-                            onClick = { nav.navigate(Routes.item(item.id)) },
+                            onClick = { nav.navigateSingle(Routes.item(item.id)) },
                             onPlus = { actions.changeQuantity(item, 1.0) },
                             onMinus = { if (item.quantity > 0) actions.changeQuantity(item, -minOf(1.0, item.quantity)) },
                         )

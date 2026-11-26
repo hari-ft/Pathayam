@@ -39,7 +39,9 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.scale
@@ -58,6 +60,7 @@ import com.ftapps.pathayam.ui.common.EmptyState
 import com.ftapps.pathayam.ui.common.ScreenScaffold
 import com.ftapps.pathayam.ui.common.SectionTitle
 import com.ftapps.pathayam.ui.common.appContainer
+import com.ftapps.pathayam.ui.items.navigateSingle
 import com.ftapps.pathayam.ui.items.rememberItemActions
 import com.ftapps.pathayam.ui.items.rememberListActions
 import com.ftapps.pathayam.ui.main.Routes
@@ -83,10 +86,10 @@ fun ShoppingModeScreen(nav: NavHostController, session: SessionState.Ready) {
     ScreenScaffold(
         title = stringResource(R.string.shopping_title),
         onBack = { nav.popBackStack() },
-        actions = { TextButton(onClick = { nav.navigate(Routes.PACK) }) { Text(stringResource(R.string.shopping_pack_calc)) } },
+        actions = { TextButton(onClick = { nav.navigateSingle(Routes.PACK) }) { Text(stringResource(R.string.shopping_pack_calc)) } },
         bottomBar = {
             Surface(tonalElevation = 6.dp) {
-                Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text(stringResource(R.string.shopping_in_cart, inCart.size, onList.size), fontWeight = FontWeight.Bold)
                         Text(stringResource(R.string.shopping_running_total, Formats.money(cartTotal.total)), style = MaterialTheme.typography.bodyMedium)
@@ -132,8 +135,8 @@ fun ShoppingModeScreen(nav: NavHostController, session: SessionState.Ready) {
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(stringResource(R.string.shopping_finish_body))
-                    Button(onClick = { finish = false; nav.navigate(Routes.SCAN) }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.shopping_scan_bill)) }
-                    OutlinedButton(onClick = { finish = false; nav.navigate(Routes.MANUAL_PURCHASE) }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.shopping_no_bill)) }
+                    Button(onClick = { finish = false; nav.navigateSingle(Routes.SCAN) }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.shopping_scan_bill)) }
+                    OutlinedButton(onClick = { finish = false; nav.navigateSingle(Routes.MANUAL_PURCHASE) }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.shopping_no_bill)) }
                     TextButton(onClick = { finish = false; actions.clearCart(onList) }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.shopping_clear_cart)) }
                 }
             },
@@ -191,8 +194,8 @@ fun ShopsScreen(nav: NavHostController, session: SessionState.Ready) {
 
 @Composable
 private fun ShopDialog(shop: Shop?, onDismiss: () -> Unit, onSave: (String, List<String>) -> Unit) {
-    var name by remember { mutableStateOf(shop?.name.orEmpty()) }
-    var aliases by remember { mutableStateOf(shop?.aliases?.joinToString(", ").orEmpty()) }
+    var name by rememberSaveable(shop?.id) { mutableStateOf(shop?.name.orEmpty()) }
+    var aliases by rememberSaveable(shop?.id) { mutableStateOf(shop?.aliases?.joinToString(", ").orEmpty()) }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(if (shop == null) R.string.shops_add else R.string.action_edit)) },
