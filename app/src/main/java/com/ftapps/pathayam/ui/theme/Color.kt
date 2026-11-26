@@ -1,12 +1,16 @@
 package com.ftapps.pathayam.ui.theme
 
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 
 internal val Emerald10 = Color(0xFF002117)
 internal val Emerald20 = Color(0xFF003828)
 internal val Emerald30 = Color(0xFF00513B)
-internal val Emerald40 = Color(0xFF0E8A6A)
+internal val Emerald40 = Color(0xFF0E7C61)
 internal val Emerald80 = Color(0xFF5FDDB5)
 internal val Emerald90 = Color(0xFFB6F5DD)
 internal val Emerald95 = Color(0xFFDDFBEE)
@@ -14,7 +18,7 @@ internal val Emerald95 = Color(0xFFDDFBEE)
 internal val Saffron10 = Color(0xFF2B1700)
 internal val Saffron20 = Color(0xFF482900)
 internal val Saffron30 = Color(0xFF673D00)
-internal val Saffron40 = Color(0xFFB26B00)
+internal val Saffron40 = Color(0xFF9E5F00)
 internal val Saffron80 = Color(0xFFFFB955)
 internal val Saffron90 = Color(0xFFFFDDB0)
 
@@ -52,4 +56,24 @@ val ChartSky = Color(0xFF2E9BFF)
 val ChartRose = Color(0xFFE85D9C)
 val ChartPalette = listOf(ChartEmerald, ChartSaffron, ChartViolet, ChartCoral, ChartSky, ChartRose)
 
-val BrandGradient: Brush = Brush.linearGradient(listOf(Color(0xFF14B886), Color(0xFF0E8A6A), Color(0xFF0B5C55)))
+val BrandGradientStart = Color(0xFF0C7459)
+val BrandGradientMiddle = Color(0xFF0B6457)
+val BrandGradientEnd = Color(0xFF0B4F4A)
+val BrandGradient: Brush = Brush.linearGradient(listOf(BrandGradientStart, BrandGradientMiddle, BrandGradientEnd))
+
+private val ToneOkOnLight = Color(0xFF0B6E58)
+private val ToneSoonOnLight = Color(0xFF8F5A00)
+private val ToneDueOnLight = Color(0xFFB83A2E)
+
+object ToneTextColors {
+    val ok: Color
+        @Composable @ReadOnlyComposable get() = if (isLightScheme()) ToneOkOnLight else ChartEmerald
+    val soon: Color
+        @Composable @ReadOnlyComposable get() = if (isLightScheme()) ToneSoonOnLight else ChartSaffron
+    val due: Color
+        @Composable @ReadOnlyComposable get() = if (isLightScheme()) ToneDueOnLight else ChartCoral
+}
+
+@Composable
+@ReadOnlyComposable
+fun isLightScheme(): Boolean = MaterialTheme.colorScheme.surface.luminance() > 0.5f

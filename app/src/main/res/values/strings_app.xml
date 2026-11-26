@@ -62,4 +62,8 @@
     <string name="settings_widget_note">Choose which household\'s buy list the widget shows.</string>
     <string name="settings_notifications">Notifications</string>
     <string name="settings_allow_notifications">Allow reminders and budget alerts</string>
+    <string name="notification_ask_title">Turn on reminders?</string>
+    <string name="notification_ask_body">Pathayam can remind you when gas or water is due, when a warranty or service date is near, and when spending reaches your monthly budget. Android will ask you to allow notifications next. You can change this later in Settings.</string>
+    <string name="notification_ask_allow">Allow</string>
+    <string name="notification_ask_later">Not now</string>
 </resources>
